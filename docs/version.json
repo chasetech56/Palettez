@@ -3,11 +3,12 @@
   "versionName": "1.2.1",
   "downloadUrl": "https://chasetech56.github.io/Palettez/releases/palettez-v1.2.1.apk",
   "homepageUrl": "https://chasetech56.github.io/Palettez/",
-  "sha256": "15d611962e8d856f7160f7e7c06e98f76121f5d4fccb84997e3177b229f3c5e4",
+  "sha256": "bf79b9142709bc28c6b5c118ce5f1aef9e274dd8cebdef1ae686230c2c0e3aff",
   "releaseNotes": [
     "Redesigned Brand Identity Cards: Swiss architectural specimen layout",
     "Removed top reference image for a cleaner, distraction-free specimen",
     "Full-resolution camera capture directly into app cache via FileProvider",
+    "Fixed memory leaks, orphaned cache files, and negative SVG dimensions",
     "100% PRD test coverage & pure Kotlin engine boundaries"
   ]
 }

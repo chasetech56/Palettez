@@ -61,6 +61,9 @@ object GridAnalysisEngine {
 
         val pixels = IntArray(targetW * targetH)
         scaled.getPixels(pixels, 0, targetW, 0, 0, targetW, targetH)
+        if (scaled !== bitmap) {
+            scaled.recycle()
+        }
 
         return analyzePixels(
             origW = origW,

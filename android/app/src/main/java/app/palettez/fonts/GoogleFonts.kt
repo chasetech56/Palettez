@@ -206,12 +206,16 @@ class FontLoader(context: Context) {
         val url = pickFontUrl(css) ?: error("No font URL in CSS")
         val conn = URL(url).openConnection() as HttpURLConnection
         conn.connectTimeout = 15_000; conn.readTimeout = 30_000
+        var tmp: File? = null
         try {
             if (conn.responseCode !in 200..299) error("HTTP ${conn.responseCode}")
-            val tmp = File(target.parentFile, target.name + ".part")
-            conn.inputStream.use { input -> tmp.outputStream().use { input.copyTo(it) } }
-            if (!tmp.renameTo(target)) { tmp.copyTo(target, overwrite = true); tmp.delete() }
+            val partFile = File(target.parentFile, target.name + ".part")
+            tmp = partFile
+            conn.inputStream.use { input -> partFile.outputStream().use { input.copyTo(it) } }
+            if (!partFile.renameTo(target)) { partFile.copyTo(target, overwrite = true); partFile.delete() }
+            tmp = null
         } finally {
+            tmp?.delete()
             conn.disconnect()
         }
     }

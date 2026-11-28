@@ -148,6 +148,11 @@ fun PaletteScreen(
                     contentDescription = "Take photo",
                     onClick = {
                         try {
+                            context.cacheDir.listFiles()?.forEach { file ->
+                                if (file.name.startsWith("camera_") && file.name.endsWith(".jpg")) {
+                                    file.delete()
+                                }
+                            }
                             val cameraFile = java.io.File(context.cacheDir, "camera_${System.currentTimeMillis()}.jpg")
                             val uri = androidx.core.content.FileProvider.getUriForFile(
                                 context,

@@ -110,7 +110,7 @@ fun GridSpec.draw(canvas: Canvas, underlay: Bitmap?) {
     underlay?.let { canvas.drawBitmap(it, null, RectF(0f, 0f, wf, hf), Paint(Paint.FILTER_BITMAP_FLAG)) }
 
     val fill = Paint().apply { color = withAlpha(this@draw.color, fillOpacity) }
-    if (g.colW > 0 || g.rowH > 0) {
+    if (g.innerW > 0 && g.innerH > 0 && (g.colW > 0 || g.rowH > 0)) {
         when {
             cols > 0 && rws == 0 -> g.colX.forEach { x -> canvas.drawRect(x, marginTop.toFloat(), x + g.colW, marginTop + g.innerH, fill) }
             rws > 0 && cols == 0 -> g.rowY.forEach { y -> canvas.drawRect(marginLeft.toFloat(), y, marginLeft + g.innerW, y + g.rowH, fill) }
@@ -118,8 +118,10 @@ fun GridSpec.draw(canvas: Canvas, underlay: Bitmap?) {
         }
     }
 
-    val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = lw; color = withAlpha(this@draw.color, 0.9f) }
-    canvas.drawRect(marginLeft + lw / 2, marginTop + lw / 2, marginLeft + g.innerW - lw / 2, marginTop + g.innerH - lw / 2, stroke)
+    if (g.innerW > 0 && g.innerH > 0) {
+        val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = lw; color = withAlpha(this@draw.color, 0.9f) }
+        canvas.drawRect(marginLeft + lw / 2, marginTop + lw / 2, marginLeft + g.innerW - lw / 2, marginTop + g.innerH - lw / 2, stroke)
+    }
 
     if (base > 0) {
         val bl = Paint().apply { style = Paint.Style.STROKE; strokeWidth = max(1f, lw / 2); color = withAlpha(this@draw.color, 0.35f) }
@@ -152,17 +154,22 @@ private fun hex(c: Int) = "#%06X".format(c and 0xFFFFFF)
 
 fun GridSpec.toSvg(): String {
     val g = geometry(); val f = rgba(color, fillOpacity); val s = rgba(color, 0.9f)
+    val hasInner = g.innerW > 0 && g.innerH > 0
     return buildString {
         appendLine("""<svg xmlns="http://www.w3.org/2000/svg" width="$w" height="$h" viewBox="0 0 $w $h">""")
         if (!transparent) appendLine("""  <rect width="100%" height="100%" fill="${hex(background)}"/>""")
-        appendLine("""  <g id="grid" fill="$f">""")
-        when {
-            cols > 0 && rws == 0 -> g.colX.forEach { appendLine("""    <rect x="${r(it)}" y="$marginTop" width="${r(g.colW)}" height="${r(g.innerH)}"/>""") }
-            rws > 0 && cols == 0 -> g.rowY.forEach { appendLine("""    <rect x="$marginLeft" y="${r(it)}" width="${r(g.innerW)}" height="${r(g.rowH)}"/>""") }
-            cols > 0 && rws > 0 -> g.rowY.forEach { y -> g.colX.forEach { x -> appendLine("""    <rect x="${r(x)}" y="${r(y)}" width="${r(g.colW)}" height="${r(g.rowH)}"/>""") } }
+        if (hasInner && (g.colW > 0 || g.rowH > 0)) {
+            appendLine("""  <g id="grid" fill="$f">""")
+            when {
+                cols > 0 && rws == 0 -> g.colX.forEach { appendLine("""    <rect x="${r(it)}" y="$marginTop" width="${r(g.colW)}" height="${r(g.innerH)}"/>""") }
+                rws > 0 && cols == 0 -> g.rowY.forEach { appendLine("""    <rect x="$marginLeft" y="${r(it)}" width="${r(g.innerW)}" height="${r(g.rowH)}"/>""") }
+                cols > 0 && rws > 0 -> g.rowY.forEach { y -> g.colX.forEach { x -> appendLine("""    <rect x="${r(x)}" y="${r(y)}" width="${r(g.colW)}" height="${r(g.rowH)}"/>""") } }
+            }
+            appendLine("  </g>")
         }
-        appendLine("  </g>")
-        appendLine("""  <rect id="margins" x="$marginLeft" y="$marginTop" width="${r(g.innerW)}" height="${r(g.innerH)}" fill="none" stroke="$s"/>""")
+        if (hasInner) {
+            appendLine("""  <rect id="margins" x="$marginLeft" y="$marginTop" width="${r(g.innerW)}" height="${r(g.innerH)}" fill="none" stroke="$s"/>""")
+        }
         if (base > 0) {
             appendLine("""  <g id="baseline" stroke="${rgba(color, 0.35f)}">""")
             var y = marginTop + base

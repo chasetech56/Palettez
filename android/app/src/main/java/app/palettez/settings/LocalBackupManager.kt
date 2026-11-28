@@ -35,7 +35,7 @@ object LocalBackupManager {
         settings: AppSettings,
         recentPalettes: List<RecentPalette>,
         gridSpecJson: String?,
-        appVersion: String = "1.1.0",
+        appVersion: String = app.palettez.update.WhatsNewRegistry.getLatestRelease().versionName,
         exportedAt: Long = System.currentTimeMillis(),
     ): String {
         val root = JSONObject().apply {
