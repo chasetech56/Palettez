@@ -158,9 +158,14 @@ fun GridScreen(
 
     // --- Columns Mode ---
     var selectedPresetIndex by remember { mutableIntStateOf(0) }
+    var isCustomSize by remember { mutableStateOf(false) }
+    var customW by remember { mutableIntStateOf(1440) }
+    var customH by remember { mutableIntStateOf(900) }
+    var showCustomSizeDialog by remember { mutableStateOf(false) }
+
     val currentPreset = CANVAS_PRESETS[selectedPresetIndex]
-    val canvasW = currentPreset.width
-    val canvasH = currentPreset.height
+    val canvasW = if (isCustomSize) customW else currentPreset.width
+    val canvasH = if (isCustomSize) customH else currentPreset.height
 
     // Grid configuration steppers
     var cols by remember { mutableIntStateOf(12) }
@@ -320,13 +325,16 @@ fun GridScreen(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             CANVAS_PRESETS.forEachIndexed { index, p ->
-                val isSelected = selectedPresetIndex == index
+                val isSelected = !isCustomSize && selectedPresetIndex == index
                 Box(
                     modifier = Modifier
                         .height(48.dp)
                         .clip(RoundedCornerShape(24.dp))
                         .background(if (isSelected) colors.ink else colors.surface)
-                        .clickable { selectedPresetIndex = index }
+                        .clickable {
+                            isCustomSize = false
+                            selectedPresetIndex = index
+                        }
                         .padding(horizontal = 18.dp),
                     contentAlignment = Alignment.Center
                 ) {
@@ -345,6 +353,39 @@ fun GridScreen(
                             text = "${p.width}×${p.height}",
                             style = typography.caption.copy(
                                 color = if (isSelected) colors.onInk.copy(alpha = 0.7f) else colors.inkMuted,
+                                fontSize = 12.sp
+                            )
+                        )
+                    }
+                }
+            }
+
+            // Custom Canvas Size chip
+            Box(
+                modifier = Modifier
+                    .height(48.dp)
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(if (isCustomSize) colors.ink else colors.surface)
+                    .clickable { showCustomSizeDialog = true }
+                    .padding(horizontal = 18.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = "Custom",
+                        style = typography.label.copy(
+                            color = if (isCustomSize) colors.onInk else colors.ink,
+                            fontWeight = FontWeight.Bold
+                        )
+                    )
+                    if (isCustomSize) {
+                        Text(
+                            text = "${customW}×${customH}",
+                            style = typography.caption.copy(
+                                color = colors.onInk.copy(alpha = 0.7f),
                                 fontSize = 12.sp
                             )
                         )
@@ -751,9 +792,80 @@ fun GridScreen(
             }
         )
     }
+
+    if (showCustomSizeDialog) {
+        var wInput by remember { mutableStateOf(customW.toString()) }
+        var hInput by remember { mutableStateOf(customH.toString()) }
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { showCustomSizeDialog = false },
+            containerColor = colors.surface,
+            titleContentColor = colors.ink,
+            textContentColor = colors.ink,
+            title = {
+                Text(
+                    text = "Custom Canvas Size",
+                    style = typography.headline,
+                    color = colors.ink
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        text = "Enter width and height in pixels (64–4096).",
+                        style = typography.caption,
+                        color = colors.inkMuted
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        androidx.compose.material3.OutlinedTextField(
+                            value = wInput,
+                            onValueChange = { s -> wInput = s.filter { it.isDigit() }.take(4) },
+                            label = { Text("Width (px)") },
+                            singleLine = true,
+                            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                                keyboardType = androidx.compose.ui.text.input.KeyboardType.Number
+                            ),
+                            modifier = Modifier.weight(1f)
+                        )
+                        androidx.compose.material3.OutlinedTextField(
+                            value = hInput,
+                            onValueChange = { s -> hInput = s.filter { it.isDigit() }.take(4) },
+                            label = { Text("Height (px)") },
+                            singleLine = true,
+                            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                                keyboardType = androidx.compose.ui.text.input.KeyboardType.Number
+                            ),
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                androidx.compose.material3.TextButton(
+                    onClick = {
+                        val nw = wInput.toIntOrNull()?.coerceIn(64, MAX_SIDE) ?: customW
+                        val nh = hInput.toIntOrNull()?.coerceIn(64, MAX_SIDE) ?: customH
+                        customW = nw
+                        customH = nh
+                        isCustomSize = true
+                        showCustomSizeDialog = false
+                        message("Canvas set to ${nw}×${nh} px")
+                    }
+                ) {
+                    Text("Apply", fontWeight = FontWeight.Bold, color = colors.ink)
+                }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(
+                    onClick = { showCustomSizeDialog = false }
+                ) {
+                    Text("Cancel", color = colors.inkMuted)
+                }
+            }
+        )
+    }
 }
 
-// Helpers for bitmap & SVG rendering
+// Helpers for bitmap & SVG rendering (delegating to hardened GridSpec engine)
 fun renderColumnsBitmap(
     w: Int,
     h: Int,
@@ -768,103 +880,24 @@ fun renderColumnsBitmap(
     transparent: Boolean,
     colorHex: String,
 ): Bitmap {
-    val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-    val canvas = android.graphics.Canvas(bitmap)
-
-    if (!transparent) {
-        val bgPaint = Paint().apply {
-            color = android.graphics.Color.WHITE
-            style = Paint.Style.FILL
-        }
-        canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), bgPaint)
-    }
-
-    val baseColor = android.graphics.Color.parseColor(colorHex)
-    val alphaInt = ((fillOpacity / 100.0) * 255).roundToInt()
-    val cellPaint = Paint().apply {
-        isAntiAlias = true
-        color = (baseColor and 0x00FFFFFF) or (alphaInt shl 24)
-        style = Paint.Style.FILL
-    }
-    val strokePaint = Paint().apply {
-        isAntiAlias = true
-        color = (baseColor and 0x00FFFFFF) or (0xE6 shl 24)
-        style = Paint.Style.STROKE
-        strokeWidth = 2f
-    }
-
-    val innerW = w - 2 * margin
-    val innerH = h - 2 * margin
-    val colW = if (cols > 0) (innerW - gutter * (cols - 1)).toFloat() / cols else 0f
-    val rowH = if (rows > 0) (innerH - gutter * (rows - 1)).toFloat() / rows else 0f
-
-    // Draw cells
-    if (colW > 0f || rowH > 0f) {
-        if (cols > 0 && rows == 0) {
-            for (i in 0 until cols) {
-                val left = margin + i * (colW + gutter)
-                canvas.drawRect(left, margin.toFloat(), left + colW, (margin + innerH).toFloat(), cellPaint)
-            }
-        } else if (rows > 0 && cols == 0) {
-            for (j in 0 until rows) {
-                val top = margin + j * (rowH + gutter)
-                canvas.drawRect(margin.toFloat(), top, (margin + innerW).toFloat(), top + rowH, cellPaint)
-            }
-        } else if (rows > 0 && cols > 0) {
-            for (a in 0 until rows) {
-                for (b in 0 until cols) {
-                    val left = margin + b * (colW + gutter)
-                    val top = margin + a * (rowH + gutter)
-                    canvas.drawRect(left, top, left + colW, top + rowH, cellPaint)
-                }
-            }
-        }
-    }
-
-    // Baselines
-    if (baseline > 0) {
-        val baseLinePaint = Paint().apply {
-            color = (baseColor and 0x00FFFFFF) or (0x59 shl 24)
-            style = Paint.Style.STROKE
-            strokeWidth = 1f
-        }
-        var y = margin + baseline
-        while (y < h - margin) {
-            canvas.drawLine(margin.toFloat(), y.toFloat(), (w - margin).toFloat(), y.toFloat(), baseLinePaint)
-            y += baseline
-        }
-    }
-
-    // Center lines
-    if (centerLines) {
-        val dashPaint = Paint().apply {
-            color = strokePaint.color
-            style = Paint.Style.STROKE
-            strokeWidth = 2f
-            pathEffect = DashPathEffect(floatArrayOf(12f, 12f), 0f)
-        }
-        canvas.drawLine(w / 2f, 0f, w / 2f, h.toFloat(), dashPaint)
-        canvas.drawLine(0f, h / 2f, w.toFloat(), h / 2f, dashPaint)
-    }
-
-    // Rule of thirds
-    if (thirds) {
-        val bluePaint = Paint().apply {
-            color = android.graphics.Color.parseColor("#2979FF")
-            style = Paint.Style.STROKE
-            strokeWidth = 2f
-            pathEffect = DashPathEffect(floatArrayOf(12f, 12f), 0f)
-        }
-        for (k in 1..2) {
-            canvas.drawLine(w * k / 3f, 0f, w * k / 3f, h.toFloat(), bluePaint)
-            canvas.drawLine(0f, h * k / 3f, w.toFloat(), h * k / 3f, bluePaint)
-        }
-    }
-
-    // Margin border
-    canvas.drawRect(margin.toFloat(), margin.toFloat(), (w - margin).toFloat(), (h - margin).toFloat(), strokePaint)
-
-    return bitmap
+    val spec = GridSpec(
+        width = w,
+        height = h,
+        columns = cols,
+        rows = rows,
+        gutter = gutter,
+        marginTop = margin,
+        marginRight = margin,
+        marginBottom = margin,
+        marginLeft = margin,
+        baseline = baseline,
+        fillOpacity = (fillOpacity / 100f).coerceIn(0f, 1f),
+        centerLines = centerLines,
+        thirds = thirds,
+        transparent = transparent,
+        color = android.graphics.Color.parseColor(colorHex),
+    )
+    return spec.render(null)
 }
 
 fun renderColumnsSvg(
@@ -881,42 +914,22 @@ fun renderColumnsSvg(
     transparent: Boolean,
     colorHex: String,
 ): String {
-    val sb = StringBuilder()
-    sb.append("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n")
-    sb.append("<svg width=\"$w\" height=\"$h\" viewBox=\"0 0 $w $h\" xmlns=\"http://www.w3.org/2000/svg\">\n")
-    if (!transparent) {
-        sb.append("  <rect width=\"100%\" height=\"100%\" fill=\"#FFFFFF\" />\n")
-    }
-    val op = fillOpacity / 100.0
-    val innerW = w - 2 * margin
-    val innerH = h - 2 * margin
-    val colW = if (cols > 0) (innerW - gutter * (cols - 1)).toDouble() / cols else 0.0
-    val rowH = if (rows > 0) (innerH - gutter * (rows - 1)).toDouble() / rows else 0.0
-
-    sb.append("  <g id=\"grid-cells\" fill=\"$colorHex\" fill-opacity=\"$op\">\n")
-    if (colW > 0.0 || rowH > 0.0) {
-        if (cols > 0 && rows == 0) {
-            for (i in 0 until cols) {
-                val left = margin + i * (colW + gutter)
-                sb.append("    <rect x=\"%.1f\" y=\"$margin\" width=\"%.1f\" height=\"$innerH\" />\n".format(left, colW))
-            }
-        } else if (rows > 0 && cols == 0) {
-            for (j in 0 until rows) {
-                val top = margin + j * (rowH + gutter)
-                sb.append("    <rect x=\"$margin\" y=\"%.1f\" width=\"$innerW\" height=\"%.1f\" />\n".format(top, rowH))
-            }
-        } else if (rows > 0 && cols > 0) {
-            for (a in 0 until rows) {
-                for (b in 0 until cols) {
-                    val left = margin + b * (colW + gutter)
-                    val top = margin + a * (rowH + gutter)
-                    sb.append("    <rect x=\"%.1f\" y=\"%.1f\" width=\"%.1f\" height=\"%.1f\" />\n".format(left, top, colW, rowH))
-                }
-            }
-        }
-    }
-    sb.append("  </g>\n")
-    sb.append("  <rect x=\"$margin\" y=\"$margin\" width=\"$innerW\" height=\"$innerH\" fill=\"none\" stroke=\"$colorHex\" stroke-width=\"1.5\" />\n")
-    sb.append("</svg>")
-    return sb.toString()
+    val spec = GridSpec(
+        width = w,
+        height = h,
+        columns = cols,
+        rows = rows,
+        gutter = gutter,
+        marginTop = margin,
+        marginRight = margin,
+        marginBottom = margin,
+        marginLeft = margin,
+        baseline = baseline,
+        fillOpacity = (fillOpacity / 100f).coerceIn(0f, 1f),
+        centerLines = centerLines,
+        thirds = thirds,
+        transparent = transparent,
+        color = android.graphics.Color.parseColor(colorHex),
+    )
+    return "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n" + spec.toSvg()
 }

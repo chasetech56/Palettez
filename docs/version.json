@@ -3,12 +3,12 @@
   "versionName": "1.2.1",
   "downloadUrl": "https://chasetech56.github.io/Palettez/releases/palettez-v1.2.1.apk",
   "homepageUrl": "https://chasetech56.github.io/Palettez/",
-  "sha256": "bf79b9142709bc28c6b5c118ce5f1aef9e274dd8cebdef1ae686230c2c0e3aff",
+  "sha256": "656271774ccc00125f136142df0971984105e92552656a653cd1e956b9d12beb",
   "releaseNotes": [
-    "Redesigned Brand Identity Cards: Swiss architectural specimen layout",
-    "Removed top reference image for a cleaner, distraction-free specimen",
-    "Full-resolution camera capture directly into app cache via FileProvider",
-    "Fixed memory leaks, orphaned cache files, and negative SVG dimensions",
-    "100% PRD test coverage & pure Kotlin engine boundaries"
+    "Live Color Count Stepper (2–12 colors) on Palette extraction",
+    "One-tap WCAG Contrast Auto-Fix in Color System",
+    "Custom Canvas Size & complete SVG guide export in Grid",
+    "Live Font Preview Size slider, search clear, and style count badges",
+    "Redesigned Brand Identity Cards & full PRD test coverage"
   ]
 }

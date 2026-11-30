@@ -29,11 +29,14 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.NorthEast
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -198,6 +201,22 @@ fun FontsScreen(
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
+                    if (vm.query.isNotEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(CircleShape)
+                                .clickable { vm.query = "" },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Close,
+                                contentDescription = "Clear search",
+                                tint = colors.inkMuted,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -313,36 +332,65 @@ fun FontsScreen(
             }
         }
 
-        // 5. Preview Text Input
+        // 5. Preview Text Input + Live Size Slider
         item {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(56.dp)
-                    .clip(RoundedCornerShape(20.dp))
-                    .border(1.5.dp, colors.line, RoundedCornerShape(20.dp))
-                    .padding(horizontal = 18.dp, vertical = 6.dp)
-            ) {
-                Column(
-                    modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.SpaceBetween
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(56.dp)
+                        .clip(RoundedCornerShape(20.dp))
+                        .border(1.5.dp, colors.line, RoundedCornerShape(20.dp))
+                        .padding(horizontal = 18.dp, vertical = 6.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "PREVIEW TEXT",
+                            style = typography.caption.copy(
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.inkMuted,
+                                letterSpacing = 0.6.sp
+                            )
+                        )
+                        BasicTextField(
+                            value = vm.previewText,
+                            onValueChange = { vm.previewText = it },
+                            textStyle = typography.body.copy(color = colors.ink, fontSize = 15.sp, fontWeight = FontWeight.Medium),
+                            singleLine = true,
+                            cursorBrush = SolidColor(colors.ink),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+
+                // Inline Preview Size Slider (18sp – 44sp)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
-                        text = "PREVIEW TEXT",
-                        style = typography.caption.copy(
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = colors.inkMuted,
-                            letterSpacing = 0.6.sp
-                        )
+                        text = "${vm.previewSize.toInt()}sp",
+                        style = typography.value.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold),
+                        color = colors.inkMuted,
+                        modifier = Modifier.width(40.dp)
                     )
-                    BasicTextField(
-                        value = vm.previewText,
-                        onValueChange = { vm.previewText = it },
-                        textStyle = typography.body.copy(color = colors.ink, fontSize = 15.sp, fontWeight = FontWeight.Medium),
-                        singleLine = true,
-                        cursorBrush = SolidColor(colors.ink),
-                        modifier = Modifier.fillMaxWidth()
+                    Slider(
+                        value = vm.previewSize,
+                        onValueChange = { vm.previewSize = it },
+                        valueRange = 18f..44f,
+                        colors = SliderDefaults.colors(
+                            thumbColor = colors.ink,
+                            activeTrackColor = colors.ink,
+                            inactiveTrackColor = colors.line
+                        ),
+                        modifier = Modifier.weight(1f)
                     )
                 }
             }
@@ -394,6 +442,7 @@ fun FontsScreen(
                 FontPreviewCard(
                     font = font,
                     previewText = vm.previewText.ifEmpty { "Sphinx of black quartz, judge my vow" },
+                    previewSizeSp = vm.previewSize,
                     bgColor = bgColor,
                     textColor = textColor,
                     loader = vm.loader,
@@ -408,6 +457,7 @@ fun FontsScreen(
 private fun FontPreviewCard(
     font: FontInfo,
     previewText: String,
+    previewSizeSp: Float,
     bgColor: Color,
     textColor: Color,
     loader: FontLoader,
@@ -459,6 +509,23 @@ private fun FontPreviewCard(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                // Style count tag
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(textColor.copy(alpha = 0.12f))
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = "${font.styles.size} ${if (font.styles.size == 1) "style" else "styles"}",
+                        style = TextStyle(
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = textColor
+                        )
+                    )
+                }
+
                 // Category tag
                 Box(
                     modifier = Modifier
@@ -519,8 +586,8 @@ private fun FontPreviewCard(
             fontFamily = fontFamily,
             fontWeight = if (typeface != null) FontWeight.Normal else FontWeight(font.previewStyle.weight),
             fontStyle = if (typeface != null) androidx.compose.ui.text.font.FontStyle.Normal else (if (font.previewStyle.italic) androidx.compose.ui.text.font.FontStyle.Italic else androidx.compose.ui.text.font.FontStyle.Normal),
-            fontSize = 26.sp,
-            lineHeight = 32.sp,
+            fontSize = previewSizeSp.sp,
+            lineHeight = (previewSizeSp * 1.24f).sp,
             color = textColor
         )
     }

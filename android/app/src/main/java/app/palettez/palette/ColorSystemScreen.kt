@@ -492,13 +492,13 @@ fun ColorSystemScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 val pairings = listOf(
-                    Pair("Text on Background", Pair(currentRoles.text, currentRoles.background)),
-                    Pair("Primary on Background", Pair(currentRoles.primary, currentRoles.background)),
-                    Pair("Secondary on Background", Pair(currentRoles.secondary, currentRoles.background)),
-                    Pair("Accent on Background", Pair(currentRoles.accent, currentRoles.background)),
+                    Triple("Text on Background", "text", Pair(currentRoles.text, currentRoles.background)),
+                    Triple("Primary on Background", "primary", Pair(currentRoles.primary, currentRoles.background)),
+                    Triple("Secondary on Background", "secondary", Pair(currentRoles.secondary, currentRoles.background)),
+                    Triple("Accent on Background", "accent", Pair(currentRoles.accent, currentRoles.background)),
                 )
 
-                pairings.forEach { (label, pair) ->
+                pairings.forEach { (label, roleKey, pair) ->
                     val ratio = ColorEngine.contrast(pair.first, pair.second)
                     val grade = ColorEngine.grade(ratio)
 
@@ -511,11 +511,45 @@ fun ColorSystemScreen(
                             text = label,
                             style = typography.body,
                             color = colors.ink,
+                            modifier = Modifier.weight(1f),
                         )
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
+                            if (grade == "Fail") {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(50))
+                                        .background(colors.ink)
+                                        .clickable {
+                                            val targetRatio = if (roleKey == "text") 4.5 else 3.0
+                                            val scaleCandidates = ColorEngine.scaleOf(pair.first).map { it.hex }
+                                            val bestScale = scaleCandidates
+                                                .filter { ColorEngine.contrast(it, pair.second) >= targetRatio }
+                                                .minByOrNull { ColorEngine.contrast(it, pair.second) }
+                                            val fixedHex = bestScale ?: ColorEngine.inkOn(pair.second)
+                                            currentRoles = when (roleKey) {
+                                                "text" -> currentRoles.copy(text = fixedHex)
+                                                "primary" -> currentRoles.copy(primary = fixedHex)
+                                                "secondary" -> currentRoles.copy(secondary = fixedHex)
+                                                "accent" -> currentRoles.copy(accent = fixedHex)
+                                                else -> currentRoles
+                                            }
+                                            val newRatio = ColorEngine.contrast(fixedHex, pair.second)
+                                            message("Adjusted $roleKey to $fixedHex (%.1f:1)".format(newRatio))
+                                        }
+                                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                                ) {
+                                    Text(
+                                        text = "Fix",
+                                        style = typography.caption.copy(
+                                            fontWeight = FontWeight.Bold,
+                                            color = colors.onInk,
+                                        ),
+                                    )
+                                }
+                            }
                             Text(
                                 text = "%.1f:1".format(ratio),
                                 style = typography.value.copy(fontWeight = FontWeight.Bold),

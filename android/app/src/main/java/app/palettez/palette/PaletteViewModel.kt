@@ -39,13 +39,13 @@ class PaletteViewModel(app: Application) : AndroidViewModel(app) {
     var shareCounter by mutableIntStateOf(0); private set
 
     var recents by mutableStateOf<List<RecentPalette>>(emptyList()); private set
+    var imageName by mutableStateOf("Image Palette"); private set
 
     private var pixels: IntArray = IntArray(0)
     private var job: Job? = null
     private var currentSessionId: String = UUID.randomUUID().toString()
     private var currentThumbnail: Bitmap? = null
     val thumbnailBitmap: Bitmap? get() = currentThumbnail
-    private var currentImageName: String = "Image Palette"
 
     init {
         loadRecents()
@@ -65,7 +65,7 @@ class PaletteViewModel(app: Application) : AndroidViewModel(app) {
             val bmp = getApplication<Application>().decodeBitmap(uri, maxSide = 1600)
             if (bmp == null) { busy = false; error = "Couldn't open that image"; return@launch }
             currentSessionId = UUID.randomUUID().toString()
-            currentImageName = "Image Palette"
+            imageName = "Image Palette"
             currentThumbnail = withContext(Dispatchers.Default) { bmp.scaledToMax(320) }
             setBitmapInternal(bmp)
         }
@@ -75,7 +75,7 @@ class PaletteViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             busy = true; error = null
             currentSessionId = UUID.randomUUID().toString()
-            currentImageName = "Camera Palette"
+            imageName = "Camera Palette"
             currentThumbnail = withContext(Dispatchers.Default) { bitmap.scaledToMax(320) }
             setBitmapInternal(bitmap)
         }
@@ -90,7 +90,7 @@ class PaletteViewModel(app: Application) : AndroidViewModel(app) {
 
     fun selectRecent(recent: RecentPalette) {
         currentSessionId = recent.id
-        currentImageName = recent.name
+        imageName = recent.name
         count = recent.swatches.size
         swatches = sort(recent.swatches)
         val thumb = recent.loadThumbnail()
@@ -127,7 +127,7 @@ class PaletteViewModel(app: Application) : AndroidViewModel(app) {
         val px = pixels; val k = count
         val sessionId = currentSessionId
         val thumb = currentThumbnail
-        val name = currentImageName
+        val name = imageName
 
         job = viewModelScope.launch {
             busy = true

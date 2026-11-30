@@ -259,7 +259,7 @@ fun PaletteScreen(
                             .padding(horizontal = 16.dp, vertical = 12.dp),
                     ) {
                         Text(
-                            text = if (img != null) "image.jpg · ${vm.swatches.size} colors" else "No image selected",
+                            text = if (img != null) "${vm.imageName} · ${vm.swatches.size} colors" else "No image selected",
                             style = typography.label,
                             color = colors.ink,
                         )
@@ -304,6 +304,19 @@ fun PaletteScreen(
                         )
                     }
                 }
+            }
+
+            // 4.5. Live Color Count Stepper (2–12) when an image is loaded
+            if (img != null) {
+                app.palettez.ui.components.StepperTile(
+                    label = "Colors to extract",
+                    value = vm.count,
+                    valueText = "${vm.count} colors",
+                    onDecrement = { if (vm.count > 2) vm.updateCount(vm.count - 1) },
+                    onIncrement = { if (vm.count < 12) vm.updateCount(vm.count + 1) },
+                    decrementEnabled = vm.count > 2,
+                    enabled = !vm.busy,
+                )
             }
 
             // 5. Sort Chips
