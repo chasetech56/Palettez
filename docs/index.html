@@ -503,91 +503,6 @@
     }
 
     /* -------------------------------------------------------------
-       Live Download Counter Widget
-       ------------------------------------------------------------- */
-    .live-counter-box {
-      margin-block-start: 24px;
-      padding-block-start: 20px;
-      border-block-start: 1px solid var(--line);
-      inline-size: 100%;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 8px;
-    }
-
-    .live-counter-header {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      font-size: 12px;
-      font-weight: 700;
-      letter-spacing: 0.8px;
-      text-transform: uppercase;
-      color: var(--ink-muted);
-    }
-
-    .pulse-indicator {
-      inline-size: 8px;
-      block-size: 8px;
-      border-radius: 50%;
-      background: #10B981;
-      box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7);
-      animation: pulse-ring 1.8s infinite;
-    }
-
-    @keyframes pulse-ring {
-      0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7); }
-      70% { box-shadow: 0 0 0 8px rgba(16, 185, 129, 0); }
-      100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
-    }
-
-    .counter-display {
-      display: flex;
-      align-items: baseline;
-      gap: 8px;
-    }
-
-    .counter-number {
-      font-family: var(--font-display);
-      font-size: 42px;
-      line-height: 1;
-      letter-spacing: 1px;
-      color: var(--ink);
-      font-feature-settings: "tnum";
-      font-variant-numeric: tabular-nums;
-      transition: transform 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275);
-    }
-
-    .counter-number.bump {
-      transform: scale(1.15);
-      color: var(--grape);
-    }
-
-    .counter-label {
-      font-size: 14px;
-      font-weight: 600;
-      color: var(--ink-muted);
-    }
-
-    .live-activity-stream {
-      font-size: 12px;
-      color: var(--ink-muted);
-      height: 18px;
-      overflow: hidden;
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      margin-block-start: 4px;
-      font-family: var(--font-body);
-    }
-
-    .live-activity-stream .ticker-city {
-      font-weight: 700;
-      color: var(--ink);
-    }
-
-    /* -------------------------------------------------------------
        App Screenshots Section
        ------------------------------------------------------------- */
     .screenshots-section {
@@ -1462,31 +1377,8 @@
             </span>
           </div>
         </div>
-            <span class="spec-item">
-              <button class="sha-btn" id="copy-sha-btn" title="Click to copy SHA-256 checksum">
-                <span>SHA-256: f08163...</span>
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
-              </button>
-            </span>
-          </div>
-        </div>
-
-        <!-- Active Live Download Count -->
-        <div class="live-counter-box" role="region" aria-label="Active download statistics">
-          <div class="live-counter-header">
-            <span class="pulse-indicator" aria-hidden="true"></span>
-            <span>Live Download Activity</span>
-          </div>
-          <div class="counter-display">
-            <span class="counter-number" id="live-counter" aria-live="polite">14,832</span>
-            <span class="counter-label">downloads worldwide</span>
-          </div>
-          <div class="live-activity-stream" id="ticker-text" aria-live="off">
-            <span class="ticker-city">Recent:</span> Someone downloaded the APK from <span id="ticker-location">London, United Kingdom</span> <span id="ticker-time">4s ago</span>
-          </div>
-        </div>
       </div>
-        </div>
+    </div>
 
         <!-- Interactive Bold Edition Collage -->
         <div class="hero-collage hero-stagger-3" aria-label="Interactive Palettez design system preview">
@@ -2125,71 +2017,7 @@
         });
       }
 
-      // 5. Active Live Download Count Simulation & Ticker
-      const counterEl = document.getElementById('live-counter');
-      const tickerLoc = document.getElementById('ticker-location');
-      const tickerTime = document.getElementById('ticker-time');
-      
-      const BASE_COUNT = 14832;
-      let storedCount = parseInt(localStorage.getItem('palettez_download_count'), 10);
-      if (isNaN(storedCount) || storedCount < BASE_COUNT) {
-        storedCount = BASE_COUNT;
-      }
-
-      function updateCounterDisplay(num, bump = false) {
-        counterEl.textContent = num.toLocaleString();
-        if (bump) {
-          counterEl.classList.add('bump');
-          setTimeout(() => counterEl.classList.remove('bump'), 400);
-        }
-      }
-
-      updateCounterDisplay(storedCount);
-
-      // Increment counter when user clicks any download button
-      function onDownloadTriggered() {
-        storedCount++;
-        localStorage.setItem('palettez_download_count', storedCount);
-        updateCounterDisplay(storedCount, true);
-        showToast('Palettez APK download started! (1.6 MB)');
-      }
-
-      document.getElementById('hero-download-btn').addEventListener('click', onDownloadTriggered);
-      document.getElementById('nav-download-btn').addEventListener('click', onDownloadTriggered);
-
-      // Cities for live activity ticker
-      const CITIES = [
-        'San Francisco, United States',
-        'Berlin, Germany',
-        'Tokyo, Japan',
-        'London, United Kingdom',
-        'Toronto, Canada',
-        'Amsterdam, Netherlands',
-        'Paris, France',
-        'Sydney, Australia',
-        'Stockholm, Sweden',
-        'São Paulo, Brazil',
-        'Seoul, South Korea',
-        'Singapore',
-        'Barcelona, Spain',
-        'Bengaluru, India'
-      ];
-
-      function scheduleNextDownload() {
-        // Random interval between 6 and 18 seconds for live realistic activity
-        const delay = Math.floor(Math.random() * 12000) + 6000;
-        setTimeout(() => {
-          storedCount++;
-          localStorage.setItem('palettez_download_count', storedCount);
-          updateCounterDisplay(storedCount, true);
-
-          const randomCity = CITIES[Math.floor(Math.random() * CITIES.length)];
-          tickerLoc.textContent = randomCity;
-          tickerTime.textContent = 'just now';
-
-          scheduleNextDownload();
-
-      // 6. Fixes & Updates Version Filter
+      // 5. Fixes & Updates Version Filter
       const filterBtns = document.querySelectorAll('.fix-filter-btn');
       const versionCards = document.querySelectorAll('.fix-version-card');
 
