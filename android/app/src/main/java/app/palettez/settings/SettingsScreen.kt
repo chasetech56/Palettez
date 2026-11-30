@@ -249,7 +249,7 @@ fun SettingsScreen(
                     // Minus button
                     Box(
                         modifier = Modifier
-                            .size(44.dp)
+                            .size(48.dp)
                             .clip(CircleShape)
                             .border(1.5.dp, colors.line, CircleShape)
                             .clickable {
@@ -278,7 +278,7 @@ fun SettingsScreen(
                     // Plus button
                     Box(
                         modifier = Modifier
-                            .size(44.dp)
+                            .size(48.dp)
                             .clip(CircleShape)
                             .background(colors.ink)
                             .clickable {

@@ -290,64 +290,114 @@ fun ColorSystemScreen(
                 )
             }
 
-            // Roles Card containing 5 rows
+            // Roles Card containing 5 rows with direct palette picker
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(CardRadius))
                     .background(colors.surface)
                     .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 ColorEngine.ROLE_ORDER.forEach { roleKey ->
                     val hex = currentRoles[roleKey]
                     val roleLabel = ColorEngine.ROLE_NAMES[roleKey] ?: roleKey.replaceFirstChar { it.uppercase() }
+                    val options = when (roleKey) {
+                        "background", "text" -> currentPalette.colors + listOf("#151515", "#FFFFFF")
+                        else -> currentPalette.colors
+                    }
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(
+                            modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            // Swatch box
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                // Swatch box
+                                Box(
+                                    modifier = Modifier
+                                        .size(38.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(Color(android.graphics.Color.parseColor(hex)))
+                                        .border(1.dp, colors.line, RoundedCornerShape(10.dp)),
+                                )
+
+                                Column {
+                                    Text(
+                                        text = roleLabel,
+                                        style = typography.label.copy(fontWeight = FontWeight.Bold),
+                                        color = colors.ink,
+                                    )
+                                    Text(
+                                        text = hex,
+                                        style = typography.value.copy(fontSize = 11.sp),
+                                        color = colors.inkMuted,
+                                    )
+                                }
+                            }
+
+                            // Cycle button
                             Box(
                                 modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(Color(android.graphics.Color.parseColor(hex)))
-                                    .border(1.dp, colors.line, RoundedCornerShape(12.dp)),
-                            )
-
-                            Column {
+                                    .clip(RoundedCornerShape(50))
+                                    .background(colors.line.copy(alpha = 0.35f))
+                                    .clickable { cycleRole(roleKey) }
+                                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                            ) {
                                 Text(
-                                    text = roleLabel,
-                                    style = typography.label.copy(fontWeight = FontWeight.Bold),
+                                    text = "Cycle",
+                                    style = typography.label.copy(fontWeight = FontWeight.SemiBold, fontSize = 12.sp),
                                     color = colors.ink,
-                                )
-                                Text(
-                                    text = hex,
-                                    style = typography.value.copy(fontSize = 11.sp),
-                                    color = colors.inkMuted,
                                 )
                             }
                         }
 
-                        // Change button
-                        Box(
+                        // Direct color palette selection row
+                        Row(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(50))
-                                .background(colors.line.copy(alpha = 0.35f))
-                                .clickable { cycleRole(roleKey) }
-                                .padding(horizontal = 16.dp, vertical = 8.dp),
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(
-                                text = "Change",
-                                style = typography.label.copy(fontWeight = FontWeight.SemiBold),
-                                color = colors.ink,
-                            )
+                            options.forEach { optHex ->
+                                val isSelected = optHex.equals(hex, ignoreCase = true)
+                                val optColor = Color(android.graphics.Color.parseColor(optHex))
+                                Box(
+                                    modifier = Modifier
+                                        .size(32.dp)
+                                        .clip(CircleShape)
+                                        .background(optColor)
+                                        .then(
+                                            if (isSelected) Modifier.border(2.5.dp, colors.ink, CircleShape)
+                                            else Modifier.border(1.dp, colors.line.copy(alpha = 0.5f), CircleShape)
+                                        )
+                                        .clickable {
+                                            currentRoles = when (roleKey) {
+                                                "background" -> currentRoles.copy(background = optHex)
+                                                "text" -> currentRoles.copy(text = optHex)
+                                                "primary" -> currentRoles.copy(primary = optHex)
+                                                "secondary" -> currentRoles.copy(secondary = optHex)
+                                                "accent" -> currentRoles.copy(accent = optHex)
+                                                else -> currentRoles
+                                            }
+                                        },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    if (isSelected) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(6.dp)
+                                                .clip(CircleShape)
+                                                .background(contrastColor(optColor))
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }

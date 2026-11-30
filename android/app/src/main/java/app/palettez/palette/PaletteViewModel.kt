@@ -118,6 +118,17 @@ class PaletteViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun clearImage() {
+        job?.cancel()
+        image = null
+        swatches = emptyList()
+        pixels = IntArray(0)
+        currentThumbnail = null
+        imageName = "Image Palette"
+        busy = false
+        error = null
+    }
+
     fun updateCount(value: Int) { if (value != count) { count = value; extract() } }
     fun updateOrder(value: SwatchOrder) { order = value; swatches = sort(swatches) }
 

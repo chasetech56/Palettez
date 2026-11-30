@@ -31,6 +31,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.outlined.AddPhotoAlternate
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Icon
@@ -266,6 +267,30 @@ fun PaletteScreen(
                     }
 
                     Spacer(Modifier.width(10.dp))
+
+                    if (img != null) {
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .background(if (colors.isDark) Color(0xFF1D2320).copy(alpha = 0.92f) else colors.surface.copy(alpha = 0.92f))
+                                .border(1.dp, colors.line, CircleShape)
+                                .clickable {
+                                    vm.clearImage()
+                                    message("Image cleared")
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Close,
+                                contentDescription = "Clear image",
+                                tint = colors.ink,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+
+                        Spacer(Modifier.width(8.dp))
+                    }
 
                     Box(
                         modifier = Modifier

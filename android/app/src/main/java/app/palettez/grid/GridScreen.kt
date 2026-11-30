@@ -811,10 +811,36 @@ fun GridScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(
-                        text = "Enter width and height in pixels (64–4096).",
+                        text = "Enter width and height in pixels (64–4096) or pick a preset.",
                         style = typography.caption,
                         color = colors.inkMuted
                     )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf(
+                            "1440 × 900" to Pair(1440, 900),
+                            "1920 × 1080" to Pair(1920, 1080),
+                            "1200 × 630" to Pair(1200, 630),
+                            "1600 × 1200" to Pair(1600, 1200)
+                        ).forEach { (lbl, dims) ->
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(colors.ground)
+                                    .clickable {
+                                        wInput = dims.first.toString()
+                                        hInput = dims.second.toString()
+                                    }
+                                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                            ) {
+                                Text(lbl, style = typography.caption.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold), color = colors.ink)
+                            }
+                        }
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         androidx.compose.material3.OutlinedTextField(
                             value = wInput,

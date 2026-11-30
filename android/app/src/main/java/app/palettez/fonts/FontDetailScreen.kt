@@ -164,6 +164,7 @@ fun FontDetailScreen(
 
     // Save individual style launcher
     var pendingSaveStyle by remember { mutableStateOf<FontStyle?>(null) }
+    var isBundlingZip by remember { mutableStateOf(false) }
     val saveSingleLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("font/ttf")) { uri ->
         val styleToSave = pendingSaveStyle
         if (uri != null && styleToSave != null) {
@@ -193,6 +194,8 @@ fun FontDetailScreen(
     val saveAllLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
         if (uri != null) {
             scope.launch {
+                isBundlingZip = true
+                message("Preparing font files…")
                 val zipBytes = withContext(Dispatchers.IO) {
                     val bos = ByteArrayOutputStream()
                     ZipOutputStream(bos).use { zos ->
@@ -211,6 +214,7 @@ fun FontDetailScreen(
                     }
                     bos.toByteArray()
                 }
+                isBundlingZip = false
                 if (zipBytes != null && context.writeBytes(uri, zipBytes)) {
                     message("${font.family} (${font.styles.size} styles) bundle saved")
                 } else {
@@ -991,18 +995,30 @@ fun FontDetailScreen(
                         .height(60.dp)
                         .clip(RoundedCornerShape(30.dp))
                         .background(cardBgColor)
-                        .clickable { saveAllLauncher.launch("${font.family}-fonts.zip") }
+                        .clickable(enabled = !isBundlingZip) { saveAllLauncher.launch("${font.family}-fonts.zip") }
                         .padding(horizontal = 36.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = "SAVE .TTF FILES",
-                        style = typography.display.copy(
-                            color = cardTextColor,
-                            fontSize = 22.sp,
-                            letterSpacing = 0.6.sp
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        if (isBundlingZip) {
+                            androidx.compose.material3.CircularProgressIndicator(
+                                color = cardTextColor,
+                                strokeWidth = 2.5.dp,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        Text(
+                            text = if (isBundlingZip) "BUNDLING .TTF..." else "SAVE .TTF FILES",
+                            style = typography.display.copy(
+                                color = cardTextColor,
+                                fontSize = 22.sp,
+                                letterSpacing = 0.6.sp
+                            )
                         )
-                    )
+                    }
                 }
             }
         }
