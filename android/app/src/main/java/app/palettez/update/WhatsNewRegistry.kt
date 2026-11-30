@@ -24,6 +24,39 @@ object WhatsNewRegistry {
 
     val RELEASES = listOf(
         ReleaseNote(
+            versionCode = 6,
+            versionName = "1.2.3",
+            releaseDate = "November 2026",
+            headline = "You're on the latest build! Here is what's polished in v1.2.3:",
+            items = listOf(
+                ReleaseItem(
+                    title = "Exported Brand Card Polish",
+                    description = "Refined hierarchy, increased label-to-hex spacing, separate footer row for contrast pill, and added 10-step scale bar to 1:1 cards.",
+                    tag = ChangeTag.Improved
+                ),
+                ReleaseItem(
+                    title = "One-Tap Image Reset",
+                    description = "Dismiss any loaded image and reset the stage back to the initial state with one tap.",
+                    tag = ChangeTag.New
+                ),
+                ReleaseItem(
+                    title = "Direct Role Swatch Selector",
+                    description = "Assign color system roles immediately with an interactive strip of every palette color under each role.",
+                    tag = ChangeTag.Improved
+                ),
+                ReleaseItem(
+                    title = "Custom Canvas Ratio Presets",
+                    description = "Quick-fill popular aspect ratios (1440×900, 1920×1080, 1200×630, 1600×1200) in Custom Canvas dialog.",
+                    tag = ChangeTag.Improved
+                ),
+                ReleaseItem(
+                    title = "Async Font Bundling Indicator",
+                    description = "Active progress spinner while packaging and compressing multi-style font bundles.",
+                    tag = ChangeTag.Improved
+                )
+            )
+        ),
+        ReleaseNote(
             versionCode = 5,
             versionName = "1.2.2",
             releaseDate = "November 2026",

@@ -1,15 +1,14 @@
 {
-  "versionCode": 5,
-  "versionName": "1.2.2",
-  "downloadUrl": "https://chasetech56.github.io/Palettez/releases/palettez-v1.2.2.apk",
+  "versionCode": 6,
+  "versionName": "1.2.3",
+  "downloadUrl": "https://chasetech56.github.io/Palettez/releases/palettez-v1.2.3.apk",
   "homepageUrl": "https://chasetech56.github.io/Palettez/",
-  "sha256": "25384b43c6dd5db67cb99dbe8bd1d389c81abd60c23575789f5ece1c79ee0998",
+  "sha256": "0d1ead503e5ccb9830436657b796bcc736d6336ae03f50f94f368846199387d6",
   "releaseNotes": [
-    "Live Color Count Stepper (2–12 colors) on Palette extraction",
-    "One-tap WCAG Contrast Auto-Fix in Color System",
-    "Custom Canvas Size & complete SVG guide export in Grid",
-    "Live Font Preview Size slider, search clear, and style count badges",
-    "Improved exported brand card spacing, footer/ribbon separation, and 1:1 layout",
-    "Redesigned Brand Identity Cards & full PRD test coverage"
+    "Polished Exported Brand Cards: breathing room, dedicated footer row, and 1:1 scale bar",
+    "One-tap image clear button to reset the palette stage",
+    "Direct color system role swatch selector strip",
+    "Custom canvas aspect ratio presets in Grid",
+    "Async TTF font bundling spinner and 48dp touch target conformance"
   ]
 }
