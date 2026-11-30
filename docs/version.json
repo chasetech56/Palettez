@@ -1,9 +1,9 @@
 {
-  "versionCode": 4,
-  "versionName": "1.2.1",
-  "downloadUrl": "https://chasetech56.github.io/Palettez/releases/palettez-v1.2.1.apk",
+  "versionCode": 5,
+  "versionName": "1.2.2",
+  "downloadUrl": "https://chasetech56.github.io/Palettez/releases/palettez-v1.2.2.apk",
   "homepageUrl": "https://chasetech56.github.io/Palettez/",
-  "sha256": "656271774ccc00125f136142df0971984105e92552656a653cd1e956b9d12beb",
+  "sha256": "d2565c6750dbb2b6d1cf9c6ccb53cd1c904cef337ab9d9ba5083ba6110c18e61",
   "releaseNotes": [
     "Live Color Count Stepper (2–12 colors) on Palette extraction",
     "One-tap WCAG Contrast Auto-Fix in Color System",

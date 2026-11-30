@@ -24,6 +24,39 @@ object WhatsNewRegistry {
 
     val RELEASES = listOf(
         ReleaseNote(
+            versionCode = 5,
+            versionName = "1.2.2",
+            releaseDate = "November 2026",
+            headline = "You're on the latest build! Here is what's new & fixed in v1.2.2:",
+            items = listOf(
+                ReleaseItem(
+                    title = "Live Color Count Stepper",
+                    description = "Adjust extracted colors (2–12) directly on the Palette screen without visiting Settings.",
+                    tag = ChangeTag.New
+                ),
+                ReleaseItem(
+                    title = "One-Tap WCAG Contrast Fix",
+                    description = "Automatically adjust failing role pairings in Color System to the closest passing shade.",
+                    tag = ChangeTag.New
+                ),
+                ReleaseItem(
+                    title = "Custom Canvas Size & Complete SVG",
+                    description = "Set custom grid dimensions (64–4096 px) and export baselines, center lines, and thirds in SVG.",
+                    tag = ChangeTag.Improved
+                ),
+                ReleaseItem(
+                    title = "Live Font Size Slider & Badges",
+                    description = "Resize font catalog previews live (18–44 sp), clear searches in one tap, and view style counts.",
+                    tag = ChangeTag.Improved
+                ),
+                ReleaseItem(
+                    title = "Memory, Cache & SVG Stability Fixes",
+                    description = "Recycled scaled analysis bitmaps, pruned orphaned camera JPEGs, cleaned failed font .part files, and guarded negative SVG bounds.",
+                    tag = ChangeTag.Fixed
+                )
+            )
+        ),
+        ReleaseNote(
             versionCode = 4,
             versionName = "1.2.1",
             releaseDate = "November 2026",
