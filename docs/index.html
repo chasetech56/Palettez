@@ -1548,6 +1548,16 @@
               <p class="fix-item-issue"><strong>Issue:</strong> Downscaled analysis bitmaps, orphaned camera JPEGs, failed font <code>.part</code> files, and tight-margin SVG rects could leak resources or emit invalid XML.</p>
               <p class="fix-item-detail"><strong>Resolution:</strong> Recycled intermediate analysis bitmaps, pruned stale <code>camera_*.jpg</code> files, cleaned failed <code>.part</code> downloads in <code>finally</code>, and guarded <code>GridSpec</code> against non-positive inner bounds.</p>
             </div>
+
+            <div class="fix-item">
+              <div class="fix-tag-row">
+                <span class="fix-tag tag-fix">FIX &bull; BRAND CARDS</span>
+                <span class="badge-dot" style="background:var(--coral);" aria-hidden="true"></span>
+              </div>
+              <h3 class="fix-item-title">Exported Brand Card Spacing &amp; 1:1 Hero Alignment</h3>
+              <p class="fix-item-issue"><strong>Issue:</strong> The <code>PRIMARY BRAND COLOR</code> label touched the tall Anton hex title, the WCAG footer badge overlapped the distribution ribbon, and 1:1 Square cards lacked the 10-step scale bar.</p>
+              <p class="fix-item-detail"><strong>Resolution:</strong> Separated the ribbon and footer rows with dynamic WCAG pill sizing, increased label-to-hex and swatch-card padding, and added the dominant pill &amp; 10-step scale bar to 1:1 cards.</p>
+            </div>
           </div>
         </article>
 
