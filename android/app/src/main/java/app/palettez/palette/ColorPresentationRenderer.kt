@@ -118,8 +118,12 @@ object ColorPresentationRenderer {
         canvas.drawText("PALETTEZ SPECIMEN", pillLeft + 36f, pillRect.centerY() + 5.5f, pillTextPaint)
 
         // 3. Bottom Proportional Distribution Ribbon & Footer
-        val ribbonH = 26f
-        val ribbonY = h - margin - 48f
+        val footerAreaH = 38f
+        val footerBottomY = h - margin
+        val footerCenterY = footerBottomY - (footerAreaH / 2f)
+
+        val ribbonH = 22f
+        val ribbonY = footerBottomY - footerAreaH - 22f - ribbonH
         var currentRibbonX = margin
         val availableRibbonW = w - (margin * 2)
 
@@ -128,7 +132,7 @@ object ColorPresentationRenderer {
 
         // Draw segmented ribbon with rounded outer clip
         val ribbonPath = Path().apply {
-            addRoundRect(RectF(margin, ribbonY, w - margin, ribbonY + ribbonH), 13f, 13f, Path.Direction.CW)
+            addRoundRect(RectF(margin, ribbonY, w - margin, ribbonY + ribbonH), ribbonH / 2f, ribbonH / 2f, Path.Direction.CW)
         }
         canvas.save()
         canvas.clipPath(ribbonPath)
@@ -150,15 +154,15 @@ object ColorPresentationRenderer {
             style = Paint.Style.STROKE
             strokeWidth = 2f
         }
-        canvas.drawRoundRect(RectF(margin, ribbonY, w - margin, ribbonY + ribbonH), 13f, 13f, ribbonBorder)
+        canvas.drawRoundRect(RectF(margin, ribbonY, w - margin, ribbonY + ribbonH), ribbonH / 2f, ribbonH / 2f, ribbonBorder)
 
-        // Footer left info
+        // Footer left info (vertically centered in footer row)
         val footerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = inkMutedColor
             typeface = fontMono
-            textSize = 16f
+            textSize = 15f
         }
-        canvas.drawText("PALETTEZ BRAND SPECIMEN  •  sRGB / OKLab COLOR SPACE", margin, h - margin, footerPaint)
+        canvas.drawText("PALETTEZ BRAND SPECIMEN  •  sRGB / OKLab COLOR SPACE", margin, footerCenterY + 5f, footerPaint)
 
         // WCAG Contrast Badge in footer if enabled
         if (showContrastBadge && swatches.isNotEmpty()) {
@@ -169,16 +173,21 @@ object ColorPresentationRenderer {
             val contrastRatio = ColorEngine.contrast(primaryHex, bgHex)
             val grade = ColorEngine.grade(contrastRatio)
 
-            val badgeText = "WCAG $grade  •  ${String.format("%.1f", contrastRatio)}:1 Contrast"
-            val badgeW = 290f
+            val badgeText = "WCAG $grade  •  ${String.format(java.util.Locale.US, "%.1f", contrastRatio)}:1 Contrast"
+            val badgeTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = inkColor
+                typeface = fontFigtree
+                textSize = 15f
+            }
+            val badgeW = badgeTextPaint.measureText(badgeText) + 52f
             val badgeH = 34f
             val badgeX = w - margin - badgeW
-            val badgeY = h - margin - 28f
+            val badgeY = footerCenterY - (badgeH / 2f)
             val badgeRect = RectF(badgeX, badgeY, badgeX + badgeW, badgeY + badgeH)
 
             val badgeBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = surfaceColor }
-            canvas.drawRoundRect(badgeRect, 17f, 17f, badgeBg)
-            canvas.drawRoundRect(badgeRect, 17f, 17f, ribbonBorder)
+            canvas.drawRoundRect(badgeRect, badgeH / 2f, badgeH / 2f, badgeBg)
+            canvas.drawRoundRect(badgeRect, badgeH / 2f, badgeH / 2f, ribbonBorder)
 
             // Contrast grade dot: green for AAA/AA, amber for AA Large, red for Fail
             val gradeDotColor = when (grade) {
@@ -188,18 +197,12 @@ object ColorPresentationRenderer {
             }
             val gradeDotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = gradeDotColor }
             canvas.drawCircle(badgeX + 20f, badgeRect.centerY(), 5f, gradeDotPaint)
-
-            val badgeTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = inkColor
-                typeface = fontFigtree
-                textSize = 16f
-            }
-            canvas.drawText(badgeText, badgeX + 36f, badgeRect.centerY() + 5.5f, badgeTextPaint)
+            canvas.drawText(badgeText, badgeX + 34f, badgeRect.centerY() + 5f, badgeTextPaint)
         }
 
         // 4. Central Content Area
-        val contentTop = headerY + 54f
-        val contentBottom = ribbonY - 28f
+        val contentTop = headerY + 56f
+        val contentBottom = ribbonY - 26f
         val contentH = contentBottom - contentTop
         val contentW = w - (margin * 2)
 
@@ -346,22 +349,23 @@ object ColorPresentationRenderer {
         }
 
         // Color Details Section
-        val textStartY = scaleY + scaleH + 42f
+        val labelY = scaleY + scaleH + 36f
         val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = inkMutedColor
             typeface = fontFigtree
-            textSize = 18f
+            textSize = 17f
         }
         val hexPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = inkColor
             typeface = fontAnton
-            textSize = 58f
+            textSize = 56f
         }
-        canvas.drawText("PRIMARY BRAND COLOR", rect.left + pad, textStartY, labelPaint)
-        canvas.drawText(swatch.hex, rect.left + pad, textStartY + 50f, hexPaint)
+        val hexY = labelY + 62f
+        canvas.drawText("PRIMARY BRAND COLOR", rect.left + pad, labelY, labelPaint)
+        canvas.drawText(swatch.hex, rect.left + pad, hexY, hexPaint)
 
         // Two-column layout for color metrics
-        val metricsTop = textStartY + 96f
+        val metricsTop = hexY + 40f
         val colWidth = (swatchRect.width() - 16f) / 2f
         val col1Left = rect.left + pad
         val col2Left = col1Left + colWidth + 16f
@@ -422,22 +426,40 @@ object ColorPresentationRenderer {
         }
         canvas.drawRoundRect(rect, 24f, 24f, borderPaint)
 
-        val pad = 20f
-        val swatchW = rect.width() * 0.40f
+        val pad = 22f
+        val swatchW = rect.width() * 0.38f
         val swatchRect = RectF(rect.left + pad, rect.top + pad, rect.left + pad + swatchW, rect.bottom - pad)
         val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = swatch.argb }
         canvas.drawRoundRect(swatchRect, 18f, 18f, fillPaint)
 
-        val textLeft = swatchRect.right + 24f
+        // Contrast-aware pill badge on the swatch
+        val textColorHex = ColorEngine.inkOn(swatch.hex)
+        val textColor = Color.parseColor(textColorHex)
+        val shareText = "DOMINANT  •  ${(swatch.share * 100).roundToInt()}%"
+        val shareBadgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = fontFigtree
+            textSize = 13f
+        }
+        val shareBadgeW = shareBadgePaint.measureText(shareText) + 22f
+        val shareBadgeH = 26f
+        val shareBadgeRect = RectF(swatchRect.right - shareBadgeW - 12f, swatchRect.top + 12f, swatchRect.right - 12f, swatchRect.top + 12f + shareBadgeH)
+        val shareBadgeBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = if (textColorHex == "#FFFFFF") Color.parseColor("#44000000") else Color.parseColor("#44FFFFFF")
+        }
+        canvas.drawRoundRect(shareBadgeRect, 13f, 13f, shareBadgeBgPaint)
+        shareBadgePaint.color = textColor
+        canvas.drawText(shareText, shareBadgeRect.left + 11f, shareBadgeRect.centerY() + 4.5f, shareBadgePaint)
+
+        val textLeft = swatchRect.right + 26f
         val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = inkMutedColor
             typeface = fontFigtree
-            textSize = 17f
+            textSize = 15f
         }
         val hexPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = inkColor
             typeface = fontAnton
-            textSize = 50f
+            textSize = 48f
         }
         val metricKeyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = inkMutedColor
@@ -447,24 +469,41 @@ object ColorPresentationRenderer {
         val metricValPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = inkColor
             typeface = fontMono
-            textSize = 16f
+            textSize = 15f
         }
 
-        canvas.drawText("PRIMARY BRAND COLOR", textLeft, rect.top + pad + 24f, labelPaint)
-        canvas.drawText(swatch.hex, textLeft, rect.top + pad + 68f, hexPaint)
+        val labelY = rect.top + pad + 18f
+        val hexY = labelY + 54f
+        canvas.drawText("PRIMARY BRAND COLOR", textLeft, labelY, labelPaint)
+        canvas.drawText(swatch.hex, textLeft, hexY, hexPaint)
+
+        // 10-step scale bar underneath HEX
+        val scaleList = ColorEngine.scaleOf(swatch.hex)
+        val scaleH = 14f
+        val scaleY = hexY + 18f
+        val scaleGap = 3f
+        val scaleTotalW = (rect.right - pad) - textLeft
+        val stepW = (scaleTotalW - (scaleGap * (scaleList.size - 1))) / scaleList.size
+        val stepPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        scaleList.forEachIndexed { i, step ->
+            val stepLeft = textLeft + (i * (stepW + scaleGap))
+            val stepRect = RectF(stepLeft, scaleY, stepLeft + stepW, scaleY + scaleH)
+            stepPaint.color = Color.parseColor(step.hex)
+            canvas.drawRoundRect(stepRect, 3.5f, 3.5f, stepPaint)
+        }
 
         val cmyk = swatch.cmykValues
         val hsl = swatch.hslValues
-        val valTop = rect.top + pad + 104f
+        val valTop = scaleY + scaleH + 30f
 
         canvas.drawText("RGB", textLeft, valTop, metricKeyPaint)
-        canvas.drawText("${swatch.r} · ${swatch.g} · ${swatch.b}", textLeft + 54f, valTop, metricValPaint)
+        canvas.drawText("${swatch.r} · ${swatch.g} · ${swatch.b}", textLeft + 62f, valTop, metricValPaint)
 
-        canvas.drawText("CMYK", textLeft, valTop + 28f, metricKeyPaint)
-        canvas.drawText("${cmyk[0]}% · ${cmyk[1]}% · ${cmyk[2]}% · ${cmyk[3]}%", textLeft + 54f, valTop + 28f, metricValPaint)
+        canvas.drawText("CMYK", textLeft, valTop + 26f, metricKeyPaint)
+        canvas.drawText("${cmyk[0]}% · ${cmyk[1]}% · ${cmyk[2]}% · ${cmyk[3]}%", textLeft + 62f, valTop + 26f, metricValPaint)
 
-        canvas.drawText("HSL", textLeft, valTop + 56f, metricKeyPaint)
-        canvas.drawText("${hsl[0]}° · ${hsl[1]}% · ${hsl[2]}%", textLeft + 54f, valTop + 56f, metricValPaint)
+        canvas.drawText("HSL", textLeft, valTop + 52f, metricKeyPaint)
+        canvas.drawText("${hsl[0]}° · ${hsl[1]}% · ${hsl[2]}%", textLeft + 62f, valTop + 52f, metricValPaint)
     }
 
     private fun renderSwatchesGrid(
@@ -523,9 +562,9 @@ object ColorPresentationRenderer {
             canvas.drawRoundRect(cardRect, 20f, 20f, cardPaint)
             canvas.drawRoundRect(cardRect, 20f, 20f, borderPaint)
 
-            // Swatch top block (50% of card height)
-            val pad = 16f
-            val swatchBlockH = cardH * 0.50f
+            // Swatch top block (48% of card height)
+            val pad = 18f
+            val swatchBlockH = cardH * 0.48f
             val swatchRect = RectF(cardLeft + pad, cardTop + pad, cardLeft + cardW - pad, cardTop + pad + swatchBlockH)
             fillPaint.color = s.argb
             canvas.drawRoundRect(swatchRect, 14f, 14f, fillPaint)
@@ -550,19 +589,20 @@ object ColorPresentationRenderer {
             canvas.drawText(pctText, pillRect.left + 9f, pillRect.centerY() + 5f, pctPaint)
 
             // Hex Code
-            val textY = swatchRect.bottom + 32f
+            val textY = swatchRect.bottom + (if (cols >= 4) 36f else 44f)
             canvas.drawText(s.hex, cardLeft + pad, textY, hexPaint)
 
             // Clean RGB & CMYK readouts
             val cmyk = s.cmykValues
-            val val1Y = textY + 26f
+            val val1Y = textY + 28f
+            val valOffsetX = if (cols >= 4) 44f else 50f
             canvas.drawText("RGB", cardLeft + pad, val1Y, monoLabelPaint)
-            canvas.drawText("${s.r} · ${s.g} · ${s.b}", cardLeft + pad + 40f, val1Y, monoValPaint)
+            canvas.drawText("${s.r} · ${s.g} · ${s.b}", cardLeft + pad + valOffsetX, val1Y, monoValPaint)
 
             if (showCmyk && cardH > 170f) {
-                val val2Y = val1Y + 22f
+                val val2Y = val1Y + 24f
                 canvas.drawText("CMYK", cardLeft + pad, val2Y, monoLabelPaint)
-                canvas.drawText("${cmyk[0]}% · ${cmyk[1]}% · ${cmyk[2]}% · ${cmyk[3]}%", cardLeft + pad + 40f, val2Y, monoValPaint)
+                canvas.drawText("${cmyk[0]}% · ${cmyk[1]}% · ${cmyk[2]}% · ${cmyk[3]}%", cardLeft + pad + valOffsetX, val2Y, monoValPaint)
             }
         }
     }
