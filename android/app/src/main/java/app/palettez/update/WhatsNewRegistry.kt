@@ -24,6 +24,39 @@ object WhatsNewRegistry {
 
     val RELEASES = listOf(
         ReleaseNote(
+            versionCode = 7,
+            versionName = "2.0.0-beta",
+            releaseDate = "December 2026",
+            headline = "Welcome to Palettez 2.0 Beta! Major multi-source typography engine:",
+            items = listOf(
+                ReleaseItem(
+                    title = "Local Font Import (.ttf / .otf)",
+                    description = "Import any font directly from your device via Storage Access Framework with zero network traffic and local sandboxed storage.",
+                    tag = ChangeTag.New
+                ),
+                ReleaseItem(
+                    title = "Indie Open-Source Foundries",
+                    description = "Curated collection of 15 celebrated open-source typefaces from The League of Moveable Type, Velvetyne, and Collletttivo.",
+                    tag = ChangeTag.New
+                ),
+                ReleaseItem(
+                    title = "Multi-Source Typography Navigation",
+                    description = "Filter fonts by All Sources, Google Fonts, Indie Foundries, or your Imported custom fonts with live preview badges.",
+                    tag = ChangeTag.New
+                ),
+                ReleaseItem(
+                    title = "Pure Binary TTF/OTF Header Parser",
+                    description = "Instant on-device extraction of font family names, styles, weight classes (100–900), and SIL OFL license metadata.",
+                    tag = ChangeTag.New
+                ),
+                ReleaseItem(
+                    title = "Exported Brand Card Polish",
+                    description = "Refined 2-column metrics for 1:1 square cards, improved swatch block ratios, and generous bottom breathing room.",
+                    tag = ChangeTag.Improved
+                )
+            )
+        ),
+        ReleaseNote(
             versionCode = 6,
             versionName = "1.2.3",
             releaseDate = "November 2026",

@@ -1,14 +1,15 @@
 {
-  "versionCode": 6,
-  "versionName": "1.2.3",
-  "downloadUrl": "https://chasetech56.github.io/Palettez/releases/palettez-v1.2.3.apk",
+  "versionCode": 7,
+  "versionName": "2.0.0-beta",
+  "downloadUrl": "https://chasetech56.github.io/Palettez/releases/palettez-v2.0.0-beta.apk",
   "homepageUrl": "https://chasetech56.github.io/Palettez/",
-  "sha256": "0d1ead503e5ccb9830436657b796bcc736d6336ae03f50f94f368846199387d6",
+  "sha256": "93a6480187f82d267febb52b880c81e3f3397440e71b06b90e84792f5048292d",
   "releaseNotes": [
-    "Polished Exported Brand Cards: breathing room, dedicated footer row, and 1:1 scale bar",
-    "One-tap image clear button to reset the palette stage",
-    "Direct color system role swatch selector strip",
-    "Custom canvas aspect ratio presets in Grid",
-    "Async TTF font bundling spinner and 48dp touch target conformance"
+    "Major 2.0 Beta: Multi-Source Typography & Local Font Import",
+    "Local Font Import (.ttf/.otf) via Storage Access Framework with 100% offline private sandbox",
+    "Indie Open-Source Foundries: Curated catalog of 15 celebrated typefaces from League of Moveable Type, Velvetyne, and Collletttivo",
+    "Multi-Source Typography Filter: [All Sources] [Google Fonts] [Indie] [Imported]",
+    "On-device binary TTF/OTF table header parser (family, styles, weight classes 100-900, license)",
+    "Refined Card Presentation: Dual-column metrics for 1:1 square cards, improved swatch block ratios, and generous bottom breathing room"
   ]
 }
