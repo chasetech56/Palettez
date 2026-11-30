@@ -494,16 +494,27 @@ object ColorPresentationRenderer {
 
         val cmyk = swatch.cmykValues
         val hsl = swatch.hslValues
-        val valTop = scaleY + scaleH + 30f
+        val ok = ColorEngine.toOklab(swatch.hex)
+        val valTop = scaleY + scaleH + 28f
 
-        canvas.drawText("RGB", textLeft, valTop, metricKeyPaint)
-        canvas.drawText("${swatch.r} · ${swatch.g} · ${swatch.b}", textLeft + 62f, valTop, metricValPaint)
+        // Two columns of metrics in 1:1 Hero for clean vertical balance
+        val col1X = textLeft
+        val col2X = textLeft + 200f
 
-        canvas.drawText("CMYK", textLeft, valTop + 26f, metricKeyPaint)
-        canvas.drawText("${cmyk[0]}% · ${cmyk[1]}% · ${cmyk[2]}% · ${cmyk[3]}%", textLeft + 62f, valTop + 26f, metricValPaint)
+        canvas.drawText("RGB", col1X, valTop, metricKeyPaint)
+        canvas.drawText("${swatch.r} · ${swatch.g} · ${swatch.b}", col1X, valTop + 24f, metricValPaint)
 
-        canvas.drawText("HSL", textLeft, valTop + 52f, metricKeyPaint)
-        canvas.drawText("${hsl[0]}° · ${hsl[1]}% · ${hsl[2]}%", textLeft + 62f, valTop + 52f, metricValPaint)
+        canvas.drawText("CMYK", col1X, valTop + 54f, metricKeyPaint)
+        canvas.drawText("${cmyk[0]}% · ${cmyk[1]}% · ${cmyk[2]}% · ${cmyk[3]}%", col1X, valTop + 78f, metricValPaint)
+
+        canvas.drawText("HSL", col2X, valTop, metricKeyPaint)
+        canvas.drawText("${hsl[0]}° · ${hsl[1]}% · ${hsl[2]}%", col2X, valTop + 24f, metricValPaint)
+
+        if (showOklab) {
+            canvas.drawText("OKLab", col2X, valTop + 54f, metricKeyPaint)
+            val okFormatted = "${String.format("%.2f", ok.l)} · ${String.format("%.2f", ok.a)} · ${String.format("%.2f", ok.b)}"
+            canvas.drawText(okFormatted, col2X, valTop + 78f, metricValPaint)
+        }
     }
 
     private fun renderSwatchesGrid(
@@ -562,9 +573,9 @@ object ColorPresentationRenderer {
             canvas.drawRoundRect(cardRect, 20f, 20f, cardPaint)
             canvas.drawRoundRect(cardRect, 20f, 20f, borderPaint)
 
-            // Swatch top block (48% of card height)
-            val pad = 18f
-            val swatchBlockH = cardH * 0.48f
+            // Swatch top block (adjusted height ratio for generous bottom breathing room)
+            val pad = 16f
+            val swatchBlockH = cardH * 0.42f
             val swatchRect = RectF(cardLeft + pad, cardTop + pad, cardLeft + cardW - pad, cardTop + pad + swatchBlockH)
             fillPaint.color = s.argb
             canvas.drawRoundRect(swatchRect, 14f, 14f, fillPaint)
@@ -589,18 +600,18 @@ object ColorPresentationRenderer {
             canvas.drawText(pctText, pillRect.left + 9f, pillRect.centerY() + 5f, pctPaint)
 
             // Hex Code
-            val textY = swatchRect.bottom + (if (cols >= 4) 36f else 44f)
+            val textY = swatchRect.bottom + (if (cols >= 4) 32f else 38f)
             canvas.drawText(s.hex, cardLeft + pad, textY, hexPaint)
 
-            // Clean RGB & CMYK readouts
+            // Clean RGB & CMYK readouts with comfortable padding
             val cmyk = s.cmykValues
-            val val1Y = textY + 28f
-            val valOffsetX = if (cols >= 4) 44f else 50f
+            val val1Y = textY + 26f
+            val valOffsetX = if (cols >= 4) 44f else 48f
             canvas.drawText("RGB", cardLeft + pad, val1Y, monoLabelPaint)
             canvas.drawText("${s.r} · ${s.g} · ${s.b}", cardLeft + pad + valOffsetX, val1Y, monoValPaint)
 
-            if (showCmyk && cardH > 170f) {
-                val val2Y = val1Y + 24f
+            if (showCmyk && cardH > 160f) {
+                val val2Y = val1Y + 22f
                 canvas.drawText("CMYK", cardLeft + pad, val2Y, monoLabelPaint)
                 canvas.drawText("${cmyk[0]}% · ${cmyk[1]}% · ${cmyk[2]}% · ${cmyk[3]}%", cardLeft + pad + valOffsetX, val2Y, monoValPaint)
             }
