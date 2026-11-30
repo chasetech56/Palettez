@@ -27,6 +27,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Code
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.NorthEast
@@ -93,6 +94,7 @@ fun FontDetailScreen(
     cardTextColor: Color = Color(0xFF151515),
     previewText: String = "The quick brown fox jumps over the lazy dog",
     onSelectFont: ((FontInfo) -> Unit)? = null,
+    onDelete: ((FontInfo) -> Unit)? = null,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -115,9 +117,9 @@ fun FontDetailScreen(
     }
 
     // Hero preview typeface (Regular 400 or closest available)
-    var heroTypeface by remember(font) { mutableStateOf(loader.peek(font.family, font.previewStyle)) }
+    var heroTypeface by remember(font) { mutableStateOf(loader.peek(font, font.previewStyle)) }
     LaunchedEffect(font) {
-        if (heroTypeface == null) heroTypeface = loader.load(font.family, font.previewStyle)
+        if (heroTypeface == null) heroTypeface = loader.load(font, font.previewStyle)
     }
     val heroFontFamily = remember(heroTypeface) {
         heroTypeface?.let { FontFamily(it) } ?: fallbackFamily
@@ -146,17 +148,17 @@ fun FontDetailScreen(
     val headlineFont = if (!isRoleSwapped) font else (companionFont ?: font)
     val bodyFont = if (!isRoleSwapped) (companionFont ?: font) else font
 
-    var headlineTypeface by remember(headlineFont) { mutableStateOf(loader.peek(headlineFont.family, headlineFont.previewStyle)) }
+    var headlineTypeface by remember(headlineFont) { mutableStateOf(loader.peek(headlineFont, headlineFont.previewStyle)) }
     LaunchedEffect(headlineFont) {
-        if (headlineTypeface == null) headlineTypeface = loader.load(headlineFont.family, headlineFont.previewStyle)
+        if (headlineTypeface == null) headlineTypeface = loader.load(headlineFont, headlineFont.previewStyle)
     }
     val headlineFontFamily = remember(headlineTypeface) {
         headlineTypeface?.let { FontFamily(it) } ?: fallbackFamily
     }
 
-    var bodyTypeface by remember(bodyFont) { mutableStateOf(loader.peek(bodyFont.family, bodyFont.previewStyle)) }
+    var bodyTypeface by remember(bodyFont) { mutableStateOf(loader.peek(bodyFont, bodyFont.previewStyle)) }
     LaunchedEffect(bodyFont) {
-        if (bodyTypeface == null) bodyTypeface = loader.load(bodyFont.family, bodyFont.previewStyle)
+        if (bodyTypeface == null) bodyTypeface = loader.load(bodyFont, bodyFont.previewStyle)
     }
     val bodyFontFamily = remember(bodyTypeface) {
         bodyTypeface?.let { FontFamily(it) } ?: fallbackFamily
@@ -170,11 +172,11 @@ fun FontDetailScreen(
         if (uri != null && styleToSave != null) {
             scope.launch {
                 val bytes = withContext(Dispatchers.IO) {
-                    val file = loader.fileFor(font.family, styleToSave)
+                    val file = loader.fileFor(font, styleToSave)
                     if (file.exists() && file.length() > 0L) file.readBytes()
                     else {
-                        loader.load(font.family, styleToSave)
-                        val freshFile = loader.fileFor(font.family, styleToSave)
+                        loader.load(font, styleToSave)
+                        val freshFile = loader.fileFor(font, styleToSave)
                         if (freshFile.exists()) freshFile.readBytes() else null
                     }
                 }
@@ -200,8 +202,8 @@ fun FontDetailScreen(
                     val bos = ByteArrayOutputStream()
                     ZipOutputStream(bos).use { zos ->
                         for (style in font.styles) {
-                            loader.load(font.family, style)
-                            val f = loader.fileFor(font.family, style)
+                            loader.load(font, style)
+                            val f = loader.fileFor(font, style)
                             if (f.exists() && f.length() > 0L) {
                                 val name = WeightNames[style.weight] ?: "${style.weight}"
                                 val itTag = if (style.italic) "Italic" else ""
@@ -234,8 +236,8 @@ fun FontDetailScreen(
                         val pairFonts = listOf(font, companionFont)
                         for (fInfo in pairFonts) {
                             for (style in fInfo.styles) {
-                                loader.load(fInfo.family, style)
-                                val f = loader.fileFor(fInfo.family, style)
+                                loader.load(fInfo, style)
+                                val f = loader.fileFor(fInfo, style)
                                 if (f.exists() && f.length() > 0L) {
                                     val name = WeightNames[style.weight] ?: "${style.weight}"
                                     val itTag = if (style.italic) "Italic" else ""
@@ -324,14 +326,26 @@ fun FontDetailScreen(
                         contentDescription = "Back to fonts",
                         onClick = onBack
                     )
-                    IconCircleButton(
-                        icon = Icons.Outlined.Link,
-                        contentDescription = "Copy embed link",
-                        onClick = {
-                            context.copyText(font.embedLink)
-                            message("HTML link copied")
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (font.source == FontSource.Imported && onDelete != null) {
+                            IconCircleButton(
+                                icon = Icons.Outlined.Delete,
+                                contentDescription = "Delete imported font",
+                                onClick = { onDelete(font) }
+                            )
                         }
-                    )
+                        IconCircleButton(
+                            icon = Icons.Outlined.Link,
+                            contentDescription = "Copy embed link",
+                            onClick = {
+                                context.copyText(font.embedLink)
+                                message(if (font.source == FontSource.Google) "HTML link copied" else "CSS @font-face copied")
+                            }
+                        )
+                    }
                 }
             }
 
@@ -343,7 +357,7 @@ fun FontDetailScreen(
                     .padding(bottom = 120.dp),
                 verticalArrangement = Arrangement.spacedBy(18.dp)
             ) {
-                // Google Fonts tag & Family Name
+                // Font Source Tag & Family Name
                 Column {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -355,8 +369,14 @@ fun FontDetailScreen(
                                 .clip(CircleShape)
                                 .background(cardBgColor)
                         )
+                        val sourceLabel = when (font.source) {
+                            FontSource.Google -> "Google Fonts"
+                            FontSource.Indie -> font.foundry ?: "Indie Foundry"
+                            FontSource.Imported -> "Imported Font · Local"
+                            else -> "Free & Open Source"
+                        }
                         Text(
-                            text = "Google Fonts",
+                            text = sourceLabel,
                             style = typography.caption.copy(color = Color(0xFFC9CEC9), fontWeight = FontWeight.SemiBold)
                         )
                     }
@@ -382,8 +402,13 @@ fun FontDetailScreen(
                         )
                     }
 
+                    val subtitle = when (font.source) {
+                        FontSource.Imported -> "${font.category.label} · custom font · local file"
+                        FontSource.Indie -> "${font.category.label} · ${font.license}${font.designer?.let { " · by $it" } ?: ""}"
+                        else -> "${font.category.label} · open source font family"
+                    }
                     Text(
-                        text = "${font.category.label} · open source font family",
+                        text = subtitle,
                         style = typography.body.copy(color = Color(0xFFC9CEC9), fontSize = 14.sp)
                     )
                 }
@@ -1034,9 +1059,9 @@ private fun StyleSpecimenRow(
     loader: FontLoader,
     onSaveStyle: () -> Unit,
 ) {
-    var styleTypeface by remember(font, style) { mutableStateOf(loader.peek(font.family, style)) }
+    var styleTypeface by remember(font, style) { mutableStateOf(loader.peek(font, style)) }
     LaunchedEffect(font, style) {
-        if (styleTypeface == null) styleTypeface = loader.load(font.family, style)
+        if (styleTypeface == null) styleTypeface = loader.load(font, style)
     }
     val fallbackFamily = remember(font.category) {
         when (font.category) {

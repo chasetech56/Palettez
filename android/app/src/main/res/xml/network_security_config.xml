@@ -11,10 +11,12 @@
     <!-- Block all cleartext (HTTP) traffic by default. -->
     <base-config cleartextTrafficPermitted="false" />
 
-    <!-- Explicitly allow HTTPS to the three Google Fonts hosts. -->
+    <!-- Explicitly allow HTTPS to Google Fonts and verified Open-Source Font Repositories. -->
     <domain-config cleartextTrafficPermitted="false">
         <domain includeSubdomains="false">fonts.google.com</domain>
         <domain includeSubdomains="false">fonts.googleapis.com</domain>
         <domain includeSubdomains="false">fonts.gstatic.com</domain>
+        <domain includeSubdomains="false">raw.githubusercontent.com</domain>
+        <domain includeSubdomains="false">cdn.jsdelivr.net</domain>
     </domain-config>
 </network-security-config>

@@ -2,6 +2,9 @@ package app.palettez.fonts
 
 import android.graphics.Typeface
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material.icons.outlined.Add
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -107,6 +110,21 @@ fun FontsScreen(
 
     var selectedFont by remember { mutableStateOf<FontInfo?>(null) }
 
+    val fontPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            message("Importing font…")
+            vm.importFont(uri) { res ->
+                res.onSuccess {
+                    message("Imported ${it.family} successfully!")
+                }.onFailure {
+                    message("Import failed: ${it.localizedMessage ?: "Invalid font file"}")
+                }
+            }
+        }
+    }
+
     BackHandler(enabled = selectedFont != null) {
         selectedFont = null
     }
@@ -127,13 +145,19 @@ fun FontsScreen(
             cardTextColor = cardText,
             previewText = vm.previewText,
             onSelectFont = { selectedFont = it },
+            onDelete = { fontToDelete ->
+                vm.deleteImportedFont(fontToDelete.family) {
+                    selectedFont = null
+                    message("Deleted ${fontToDelete.family}")
+                }
+            },
             onBack = { selectedFont = null },
             modifier = modifier
         )
         return
     }
 
-    val visibleFonts = remember(vm.fonts, vm.query, vm.category, vm.sort) {
+    val visibleFonts = remember(vm.fonts, vm.query, vm.category, vm.sourceFilter, vm.sort) {
         vm.visible()
     }
 
@@ -144,20 +168,40 @@ fun FontsScreen(
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 120.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // 1. Header with Refresh button
+        // 1. Header with Import & Refresh buttons
         item {
             ScreenHeader(
-                subtitle = "Google Fonts, free & open source",
+                subtitle = "Google Fonts & Indie Foundries · Local-First",
                 title = "FONTS",
                 actions = {
-                    IconCircleButton(
-                        icon = Icons.Outlined.Refresh,
-                        contentDescription = "Refresh font list",
-                        onClick = {
-                            vm.refresh(force = true)
-                            message("Refreshing font list…")
-                        }
-                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconCircleButton(
+                            icon = Icons.Outlined.Add,
+                            contentDescription = "Import .ttf or .otf font",
+                            onClick = {
+                                fontPickerLauncher.launch(
+                                    arrayOf(
+                                        "font/*",
+                                        "application/x-font-ttf",
+                                        "application/x-font-opentype",
+                                        "application/octet-stream",
+                                        "*/*"
+                                    )
+                                )
+                            }
+                        )
+                        IconCircleButton(
+                            icon = Icons.Outlined.Refresh,
+                            contentDescription = "Refresh font list",
+                            onClick = {
+                                vm.refresh(force = true)
+                                message("Refreshing font list…")
+                            }
+                        )
+                    }
                 }
             )
         }
@@ -216,6 +260,44 @@ fun FontsScreen(
                                 modifier = Modifier.size(18.dp)
                             )
                         }
+                    }
+                }
+            }
+        }
+
+        // 2.5 Source Selector Row: [All] [Google Fonts] [Indie Foundries] [Imported]
+        item {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                listOf(
+                    FontSource.All to "All Sources",
+                    FontSource.Google to "Google Fonts",
+                    FontSource.Indie to "Indie (${vm.indieFonts.size})",
+                    FontSource.Imported to "Imported (${vm.importedFonts.size})",
+                ).forEach { (src, label) ->
+                    val isSelected = vm.sourceFilter == src
+                    Box(
+                        modifier = Modifier
+                            .height(34.dp)
+                            .clip(RoundedCornerShape(17.dp))
+                            .background(if (isSelected) colors.ink else colors.surface)
+                            .clickable { vm.sourceFilter = src }
+                            .padding(horizontal = 14.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = label,
+                            style = typography.caption.copy(
+                                color = if (isSelected) colors.ground else colors.ink,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                fontSize = 13.sp
+                            )
+                        )
                     }
                 }
             }
@@ -419,16 +501,64 @@ fun FontsScreen(
             }
         } else if (visibleFonts.isEmpty()) {
             item {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(40.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "No fonts match.",
-                        style = typography.body.copy(color = colors.inkMuted, fontSize = 15.sp)
-                    )
+                if (vm.sourceFilter == FontSource.Imported && vm.importedFonts.isEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(CardRadius))
+                            .background(colors.surface)
+                            .padding(28.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Text(
+                                text = "NO IMPORTED FONTS YET",
+                                style = typography.display.copy(fontSize = 20.sp, color = colors.ink)
+                            )
+                            Text(
+                                text = "Import any .ttf or .otf font from your device to preview with your palettes, test grids, and generate brand cards.",
+                                style = typography.body.copy(color = colors.inkMuted, fontSize = 14.sp),
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(20.dp))
+                                    .background(colors.ink)
+                                    .clickable {
+                                        fontPickerLauncher.launch(
+                                            arrayOf(
+                                                "font/*",
+                                                "application/x-font-ttf",
+                                                "application/x-font-opentype",
+                                                "application/octet-stream",
+                                                "*/*"
+                                            )
+                                        )
+                                    }
+                                    .padding(horizontal = 20.dp, vertical = 10.dp)
+                            ) {
+                                Text(
+                                    text = "IMPORT .TTF / .OTF",
+                                    style = typography.label.copy(color = colors.ground, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(40.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "No fonts match.",
+                            style = typography.body.copy(color = colors.inkMuted, fontSize = 15.sp)
+                        )
+                    }
                 }
             }
         } else {
@@ -463,9 +593,9 @@ private fun FontPreviewCard(
     loader: FontLoader,
     onClick: () -> Unit,
 ) {
-    var typeface by remember(font) { mutableStateOf(loader.peek(font.family, font.previewStyle)) }
+    var typeface by remember(font) { mutableStateOf(loader.peek(font, font.previewStyle)) }
     LaunchedEffect(font) {
-        if (typeface == null) typeface = loader.load(font.family, font.previewStyle)
+        if (typeface == null) typeface = loader.load(font, font.previewStyle)
     }
     val fallbackFamily = remember(font.category) {
         when (font.category) {
@@ -541,6 +671,41 @@ private fun FontPreviewCard(
                             color = textColor
                         )
                     )
+                }
+
+                // Source tag if not standard Google Font
+                if (font.source == FontSource.Imported) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(textColor.copy(alpha = 0.22f))
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = "LOCAL",
+                            style = TextStyle(
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = textColor
+                            )
+                        )
+                    }
+                } else if (font.source == FontSource.Indie) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(textColor.copy(alpha = 0.22f))
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = "INDIE",
+                            style = TextStyle(
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = textColor
+                            )
+                        )
+                    }
                 }
 
                 // NEW tag if recent
