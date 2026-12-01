@@ -3,6 +3,7 @@
 package app.palettez.palette
 
 import android.content.ActivityNotFoundException
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -86,10 +87,20 @@ fun PaletteScreen(
 
     var modeIndex by remember { mutableIntStateOf(0) } // 0 = From image, 1 = Presets
     var selectedPreset by remember { mutableStateOf<app.palettez.color.PresetPalette?>(null) }
+    var showPaletteOfTheDay by remember { mutableStateOf(false) }
+    val paletteOfTheDay = remember { app.palettez.color.PaletteOfTheDayCatalog.forDate() }
     var showPresentationDialog by remember { mutableStateOf(false) }
 
-    LaunchedEffect(selectedPreset) {
-        onSubscreenChanged(selectedPreset != null)
+    BackHandler(enabled = selectedPreset != null || showPaletteOfTheDay) {
+        if (selectedPreset != null) {
+            selectedPreset = null
+        } else {
+            showPaletteOfTheDay = false
+        }
+    }
+
+    LaunchedEffect(selectedPreset, showPaletteOfTheDay) {
+        onSubscreenChanged(selectedPreset != null || showPaletteOfTheDay)
     }
 
     val activePreset = selectedPreset
@@ -97,6 +108,16 @@ fun PaletteScreen(
         ColorSystemScreen(
             initialPalette = activePreset,
             onBack = { selectedPreset = null },
+            modifier = modifier,
+        )
+        return
+    }
+
+    if (showPaletteOfTheDay) {
+        PaletteOfTheDayScreen(
+            initialEntry = paletteOfTheDay,
+            onOpenColorSystem = { selectedPreset = it },
+            onBack = { showPaletteOfTheDay = false },
             modifier = modifier,
         )
         return
@@ -342,6 +363,12 @@ fun PaletteScreen(
                     decrementEnabled = vm.count > 2,
                     enabled = !vm.busy,
                 )
+            } else if (vm.swatches.isEmpty()) {
+                // Daily Color Palette Spotlight when no photo is loaded yet
+                PaletteOfTheDayBanner(
+                    entry = paletteOfTheDay,
+                    onOpenSpotlight = { showPaletteOfTheDay = true },
+                )
             }
 
             // 5. Sort Chips
@@ -497,6 +524,8 @@ fun PaletteScreen(
             PresetsSection(
                 onSelectPalette = { selectedPreset = it },
                 onFromPhotoClick = { modeIndex = 0 },
+                dailyEntry = paletteOfTheDay,
+                onOpenDailyPalette = { showPaletteOfTheDay = true },
             )
         }
     }

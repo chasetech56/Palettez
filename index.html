@@ -1371,7 +1371,7 @@
             </span>
             <span class="spec-item">
               <button class="sha-btn" id="copy-sha-btn" title="Click to copy SHA-256 checksum">
-                <span>SHA-256: 78618c...</span>
+                <span>SHA-256: 4b92c8...</span>
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
               </button>
             </span>
@@ -1488,6 +1488,16 @@
           </div>
 
           <div class="fix-items-grid">
+            <div class="fix-item">
+              <div class="fix-tag-row">
+                <span class="fix-tag tag-feature">FEATURE &bull; COLOR SPOTLIGHT</span>
+                <span class="badge-dot" style="background:var(--lime);" aria-hidden="true"></span>
+              </div>
+              <h3 class="fix-item-title">Palette of the Day &amp; 30 Presets</h3>
+              <p class="fix-item-issue"><strong>Expansion:</strong> Doubled the curated preset library (30 palettes across 6 moods) and added daily color guidance.</p>
+              <p class="fix-item-detail"><strong>Resolution:</strong> Added a daily curated color spotlight with complete per-swatch HEX, RGB, CMYK, HSL &amp; OKLab specs, 60-30-10 surface allocation ratios, live UI mockups, and contrast efficiency rules.</p>
+            </div>
+
             <div class="fix-item">
               <div class="fix-tag-row">
                 <span class="fix-tag tag-feature">FEATURE &bull; SPOTLIGHT</span>
@@ -1985,7 +1995,7 @@
 
       // 3. SHA-256 Copy
       const copyShaBtn = document.getElementById('copy-sha-btn');
-      const SHA256_HASH = '78618cdbda9dafa95bee25d78d5d652ae1748f6cb5be223b494f113dc41641de';
+      const SHA256_HASH = '4b92c862ef788f2e05d6cfbeeb0621fbe905b428d466dd1dd27c4674f0dd82ae';
       copyShaBtn.addEventListener('click', () => {
         navigator.clipboard.writeText(SHA256_HASH).then(() => {
           showToast('Copied SHA-256 hash to clipboard');

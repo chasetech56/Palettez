@@ -59,8 +59,14 @@ class ColorEngineTest {
 
         PresetPalettes.ALL.forEach { preset ->
             val computed = ColorEngine.autoRoles(preset.colors)
-            val expected = expectedRoles[preset.name]
-            assertEquals("Mismatch in roles for ${preset.name}", expected, computed)
+            expectedRoles[preset.name]?.let { expected ->
+                assertEquals("Mismatch in roles for ${preset.name}", expected, computed)
+            }
+            assertTrue("Background must belong to ${preset.name}", computed.background in preset.colors)
+            assertTrue(
+                "Text contrast must pass >= 4.5 for ${preset.name}",
+                ColorEngine.contrast(computed.background, computed.text) >= 4.5
+            )
         }
     }
 
@@ -142,13 +148,14 @@ class ColorEngineTest {
      */
     @Test
     fun CS1_presetsVerification() {
-        assertEquals("Total preset palettes should be 15", 15, PresetPalettes.ALL.size)
+        assertEquals("Total preset palettes should be 30", 30, PresetPalettes.ALL.size)
         val moods = PresetPalettes.ALL.map { it.mood }.toSet()
         assertTrue(moods.contains("Earthy"))
         assertTrue(moods.contains("Warm"))
         assertTrue(moods.contains("Cool"))
         assertTrue(moods.contains("Pastel"))
         assertTrue(moods.contains("Bold"))
+        assertTrue(moods.contains("Neutral"))
         assertTrue(PresetPalettes.ALL.any { it.name == "Palettez" })
 
         // Every palette has 5 or 6 colors
@@ -165,7 +172,7 @@ class ColorEngineTest {
     @Test
     fun CS2_presetsMoodFilter() {
         val earthy = PresetPalettes.ALL.filter { it.mood == "Earthy" }
-        assertEquals(3, earthy.size)
+        assertEquals(5, earthy.size)
 
         PresetPalettes.ALL.forEach { p ->
             assertTrue(p.contrastRatio >= 1.0)

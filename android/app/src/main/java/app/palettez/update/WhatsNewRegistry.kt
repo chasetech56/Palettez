@@ -30,6 +30,11 @@ object WhatsNewRegistry {
             headline = "Welcome to Palettez 2.0 Beta! Major multi-source typography engine:",
             items = listOf(
                 ReleaseItem(
+                    title = "Color Palette of the Day & 30 Presets",
+                    description = "Doubled the curated presets library (30 palettes across 6 moods) and added daily color spotlights with per-swatch HEX/RGB/CMYK/OKLab specs, 60-30-10 ratios, and efficiency rules.",
+                    tag = ChangeTag.New
+                ),
+                ReleaseItem(
                     title = "Font of the Day Spotlight",
                     description = "Daily curated typographic dossiers featuring origin history, real-world use case scenarios, recommended weights, and live font pairings.",
                     tag = ChangeTag.New

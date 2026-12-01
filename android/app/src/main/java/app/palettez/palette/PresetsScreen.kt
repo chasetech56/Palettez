@@ -34,6 +34,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.palettez.color.PaletteOfTheDayCatalog
+import app.palettez.color.PaletteOfTheDayEntry
 import app.palettez.color.PresetPalette
 import app.palettez.color.PresetPalettes
 import app.palettez.ui.components.ChoiceChip
@@ -45,6 +47,8 @@ import app.palettez.ui.theme.contrastColor
 fun PresetsSection(
     onSelectPalette: (PresetPalette) -> Unit,
     onFromPhotoClick: () -> Unit,
+    dailyEntry: PaletteOfTheDayEntry = remember { PaletteOfTheDayCatalog.forDate() },
+    onOpenDailyPalette: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val colors = PalettezTheme.colors
@@ -68,6 +72,14 @@ fun PresetsSection(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
+        // ---- DAILY PALETTE SPOTLIGHT ----
+        if (onOpenDailyPalette != null) {
+            PaletteOfTheDayBanner(
+                entry = dailyEntry,
+                onOpenSpotlight = onOpenDailyPalette,
+            )
+        }
+
         // ---- SECTION: YOUR PALETTES ----
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(
