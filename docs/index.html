@@ -1371,7 +1371,7 @@
             </span>
             <span class="spec-item">
               <button class="sha-btn" id="copy-sha-btn" title="Click to copy SHA-256 checksum">
-                <span>SHA-256: 4b92c8...</span>
+                <span>SHA-256: f88d1d...</span>
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
               </button>
             </span>
@@ -1995,7 +1995,7 @@
 
       // 3. SHA-256 Copy
       const copyShaBtn = document.getElementById('copy-sha-btn');
-      const SHA256_HASH = '4b92c862ef788f2e05d6cfbeeb0621fbe905b428d466dd1dd27c4674f0dd82ae';
+      const SHA256_HASH = 'f88d1d040a01e1710bd6f25e4a5b74f3d037b685c31c994357ed35a2f486eedc';
       copyShaBtn.addEventListener('click', () => {
         navigator.clipboard.writeText(SHA256_HASH).then(() => {
           showToast('Copied SHA-256 hash to clipboard');

@@ -8,7 +8,7 @@ import okhttp3.Request
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
-data class RemoteReleaseInfo(
+data class ReleaseChannelInfo(
     val versionCode: Int,
     val versionName: String,
     val downloadUrl: String,
@@ -16,16 +16,26 @@ data class RemoteReleaseInfo(
     val releaseNotes: List<String>,
 )
 
+data class RemoteReleaseInfo(
+    val versionCode: Int,
+    val versionName: String,
+    val downloadUrl: String,
+    val homepageUrl: String,
+    val releaseNotes: List<String>,
+    val stable: ReleaseChannelInfo? = null,
+    val beta: ReleaseChannelInfo? = null,
+)
+
 sealed class UpdateCheckResult {
     data class UpdateAvailable(val info: RemoteReleaseInfo) : UpdateCheckResult()
-    data object UpToDate : UpdateCheckResult()
+    data class UpToDate(val info: RemoteReleaseInfo? = null) : UpdateCheckResult()
     data class Error(val reason: String) : UpdateCheckResult()
 }
 
 /**
  * Checks the static GitHub Pages manifest (`version.json`) over HTTPS (WN-7, WN-8).
- * Uses cache-busting + FORCE_NETWORK so GitHub Pages CDN never serves stale versions.
- * Carries zero user or device identifiers.
+ * Supports dual Stable & Beta release tracks so users can choose the most stable
+ * build or continue with the latest beta. Carries zero user or device identifiers.
  */
 object UpdateChecker {
 
@@ -39,35 +49,52 @@ object UpdateChecker {
             .build()
     }
 
+    private fun parseChannelObject(obj: JSONObject?): ReleaseChannelInfo? {
+        if (obj == null) return null
+        val code = obj.optInt("versionCode", 0)
+        val name = obj.optString("versionName", "").trim()
+        if (code <= 0 || name.isEmpty()) return null
+
+        val downloadUrl = obj.optString("downloadUrl", HOMEPAGE_URL)
+            .takeIf { it.startsWith("https://") } ?: HOMEPAGE_URL
+        val homepageUrl = obj.optString("homepageUrl", HOMEPAGE_URL)
+            .takeIf { it.startsWith("https://") } ?: HOMEPAGE_URL
+
+        val notesArray = obj.optJSONArray("releaseNotes")
+        val notes = buildList {
+            if (notesArray != null) {
+                for (i in 0 until notesArray.length()) {
+                    val note = notesArray.optString(i, "").trim()
+                    if (note.isNotEmpty()) add(note)
+                }
+            }
+        }
+
+        return ReleaseChannelInfo(
+            versionCode = code,
+            versionName = name,
+            downloadUrl = downloadUrl,
+            homepageUrl = homepageUrl,
+            releaseNotes = notes,
+        )
+    }
+
     /** Pure JSON parser for unit testing and manifest decoding. */
     fun parseManifest(jsonString: String): RemoteReleaseInfo? {
         return try {
             val obj = JSONObject(jsonString)
-            val code = obj.optInt("versionCode", 0)
-            val name = obj.optString("versionName", "").trim()
-            if (code <= 0 || name.isEmpty()) return null
-
-            val downloadUrl = obj.optString("downloadUrl", HOMEPAGE_URL)
-                .takeIf { it.startsWith("https://") } ?: HOMEPAGE_URL
-            val homepageUrl = obj.optString("homepageUrl", HOMEPAGE_URL)
-                .takeIf { it.startsWith("https://") } ?: HOMEPAGE_URL
-
-            val notesArray = obj.optJSONArray("releaseNotes")
-            val notes = buildList {
-                if (notesArray != null) {
-                    for (i in 0 until notesArray.length()) {
-                        val note = notesArray.optString(i, "").trim()
-                        if (note.isNotEmpty()) add(note)
-                    }
-                }
-            }
+            val topChannel = parseChannelObject(obj) ?: return null
+            val stable = parseChannelObject(obj.optJSONObject("stable"))
+            val beta = parseChannelObject(obj.optJSONObject("beta"))
 
             RemoteReleaseInfo(
-                versionCode = code,
-                versionName = name,
-                downloadUrl = downloadUrl,
-                homepageUrl = homepageUrl,
-                releaseNotes = notes,
+                versionCode = topChannel.versionCode,
+                versionName = topChannel.versionName,
+                downloadUrl = topChannel.downloadUrl,
+                homepageUrl = topChannel.homepageUrl,
+                releaseNotes = topChannel.releaseNotes,
+                stable = stable,
+                beta = beta,
             )
         } catch (_: Exception) {
             null
@@ -75,7 +102,13 @@ object UpdateChecker {
     }
 
     fun isUpdateAvailable(currentVersionCode: Int, remote: RemoteReleaseInfo?): Boolean {
-        return remote != null && remote.versionCode > currentVersionCode
+        if (remote == null) return false
+        val maxRemoteCode = maxOf(
+            remote.versionCode,
+            remote.stable?.versionCode ?: 0,
+            remote.beta?.versionCode ?: 0
+        )
+        return maxRemoteCode > currentVersionCode
     }
 
     suspend fun checkDetailed(currentVersionCode: Int): UpdateCheckResult = withContext(Dispatchers.IO) {
@@ -99,7 +132,7 @@ object UpdateChecker {
                 if (isUpdateAvailable(currentVersionCode, parsed)) {
                     UpdateCheckResult.UpdateAvailable(parsed)
                 } else {
-                    UpdateCheckResult.UpToDate
+                    UpdateCheckResult.UpToDate(parsed)
                 }
             }
         } catch (e: Exception) {

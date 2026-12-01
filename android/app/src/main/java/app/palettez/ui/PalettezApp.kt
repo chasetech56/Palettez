@@ -184,8 +184,13 @@ fun PalettezApp(
                                 is UpdateCheckResult.UpdateAvailable -> {
                                     availableUpdate = result.info
                                 }
-                                UpdateCheckResult.UpToDate -> {
-                                    toastState.show("You're on the latest build!")
+                                is UpdateCheckResult.UpToDate -> {
+                                    val info = result.info
+                                    if (info != null && (info.stable != null || info.beta != null)) {
+                                        availableUpdate = info
+                                    } else {
+                                        toastState.show("You're on the latest build!")
+                                    }
                                 }
                                 is UpdateCheckResult.Error -> {
                                     toastState.show("Couldn't reach update server")
@@ -251,12 +256,13 @@ fun PalettezApp(
                 val remote = availableUpdate!!
                 UpdateAvailableDialog(
                     remote = remote,
-                    onDownloadClick = {
+                    currentVersionCode = getCurrentVersionCode(),
+                    onDownloadUrl = { url ->
                         val prefs = context.getSharedPreferences("palettez_updates", Context.MODE_PRIVATE)
                         prefs.edit().putInt("dismissed_remote_version_code", remote.versionCode).apply()
                         availableUpdate = null
                         runCatching {
-                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(remote.homepageUrl)))
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
                         }
                     },
                     onDismiss = {

@@ -700,7 +700,7 @@ fun SettingsScreen(
                             .padding(horizontal = 8.dp, vertical = 2.dp)
                     ) {
                         Text(
-                            text = "v1.2",
+                            text = "v${app.palettez.update.WhatsNewRegistry.getLatestRelease().versionName}",
                             style = typography.caption.copy(color = Color(0xFF151515), fontWeight = FontWeight.Bold, fontSize = 11.sp)
                         )
                     }
@@ -714,7 +714,7 @@ fun SettingsScreen(
 
                 HorizontalDivider(color = colors.line.copy(alpha = 0.5f))
 
-                // Check for updates (WN-7)
+                // Check for updates / switch track (WN-7)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -723,13 +723,13 @@ fun SettingsScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Check for updates",
+                        text = "Updates & release track",
                         style = typography.body.copy(fontWeight = FontWeight.SemiBold, fontSize = 16.sp),
                         color = colors.ink,
                         modifier = Modifier.weight(1f)
                     )
                     Text(
-                        text = "chasetech56.github.io",
+                        text = "Stable & Beta",
                         style = typography.caption.copy(color = colors.inkSecondary, fontSize = 12.sp),
                     )
                     Spacer(modifier = Modifier.width(4.dp))
