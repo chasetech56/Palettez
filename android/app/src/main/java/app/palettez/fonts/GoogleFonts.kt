@@ -34,11 +34,13 @@ enum class FontCategory(val label: String) {
     }
 }
 
-enum class FontSource(val label: String) {
-    All("All"),
-    Google("Google Fonts"),
-    Indie("Indie Foundries"),
-    Imported("Imported"),
+enum class FontSource(val label: String, val badge: String) {
+    All("All Sources", "ALL"),
+    Google("Google Fonts", "GOOGLE"),
+    Fontshare("Fontshare", "FONTSHARE"),
+    Fontsource("Fontsource", "OSS"),
+    Indie("Indie Foundries", "INDIE"),
+    Imported("Imported", "LOCAL"),
 }
 
 data class FontInfo(
@@ -54,6 +56,8 @@ data class FontInfo(
     val license: String = "SIL Open Font License",
     val localFile: File? = null,
     val directDownloadUrl: String? = null,
+    val styleUrls: Map<String, String> = emptyMap(),
+    val slug: String? = null,
     val specimenUrlOverride: String? = null,
 ) {
     /** The style used for list previews: regular 400 if present, else the closest weight. */
@@ -72,6 +76,13 @@ data class FontInfo(
 
     private val urlFamily get() = URLEncoder.encode(family, "UTF-8")
 
+    /** Resolves a direct download URL for the requested style when not loaded via Google CSS2 API. */
+    fun resolveStyleUrl(style: FontStyle = previewStyle): String? =
+        styleUrls[style.fileTag]
+            ?: styleUrls[previewStyle.fileTag]
+            ?: directDownloadUrl
+            ?: styleUrls.values.firstOrNull()
+
     /** css2 axis spec for embedding every style, e.g. ":ital,wght@0,400;0,700;1,400". */
     val embedSpec: String
         get() {
@@ -84,27 +95,40 @@ data class FontInfo(
         }
 
     val embedLink: String
-        get() {
-            if (source != FontSource.Google) {
-                val filename = localFile?.name ?: "${family.replace(" ", "")}.ttf"
-                return """@font-face {
-  font-family: "$family";
-  src: url("$filename") format("truetype");
-  font-weight: 400;
-  font-style: normal;
-}"""
-            }
-            return """<link rel="preconnect" href="https://fonts.googleapis.com">
+        get() = when (source) {
+            FontSource.Google -> """<link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=$urlFamily$embedSpec&display=swap" rel="stylesheet">"""
+            FontSource.Fontshare -> {
+                val fontSlug = slug ?: family.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-')
+                val weights = styles.map { it.weight }.distinct().sorted().joinToString(",")
+                """<link href="https://api.fontshare.com/v2/css?f[]=$fontSlug@$weights&display=swap" rel="stylesheet">"""
+            }
+            FontSource.Fontsource -> {
+                val id = slug ?: family.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-')
+                val previewUrl = resolveStyleUrl(previewStyle) ?: "https://cdn.jsdelivr.net/fontsource/fonts/$id@latest/latin-${previewStyle.weight}-${if (previewStyle.italic) "italic" else "normal"}.ttf"
+                """<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/$id/index.css">
+/* or @font-face { font-family: "$family"; src: url("$previewUrl") format("truetype"); } */"""
+            }
+            else -> {
+                val filename = localFile?.name ?: resolveStyleUrl(previewStyle)?.substringAfterLast('/') ?: "${family.replace(" ", "")}.ttf"
+                val format = if (filename.endsWith(".otf", ignoreCase = true)) "opentype" else "truetype"
+                """@font-face {
+  font-family: "$family";
+  src: url("$filename") format("$format");
+  font-weight: ${previewStyle.weight};
+  font-style: ${if (previewStyle.italic) "italic" else "normal"};
+}"""
+            }
         }
 
     val cssRule: String get() = "font-family: \"$family\", $genericFallback;"
     val specimenUrl: String get() = specimenUrlOverride ?: "https://fonts.google.com/specimen/$urlFamily"
 }
 
-private fun httpGet(url: String): String {
+internal fun httpGet(url: String): String {
     val conn = URL(url).openConnection() as HttpURLConnection
+    conn.setRequestProperty("User-Agent", "Palettez/2.0 (Android)")
     conn.connectTimeout = 15_000
     conn.readTimeout = 30_000
     try {
@@ -190,34 +214,40 @@ class FontLoader(context: Context) {
 
     fun fileFor(font: FontInfo, style: FontStyle = font.previewStyle): File {
         if (font.localFile != null && font.localFile.exists()) return font.localFile
-        return fileFor(font.family, style)
+        if (font.source == FontSource.Google) return fileFor(font.family, style)
+        val url = font.resolveStyleUrl(style)
+        val ext = if (url?.substringBefore('?')?.endsWith(".otf", ignoreCase = true) == true) ".otf" else ".ttf"
+        val prefix = font.source.name.lowercase()
+        val cleanName = font.family.replace(Regex("[^A-Za-z0-9]"), "_")
+        return File(dir, "${prefix}_${cleanName}-${style.fileTag}$ext")
     }
 
     fun peek(family: String, style: FontStyle): Typeface? = memory[key(family, style)]
 
     fun peek(font: FontInfo, style: FontStyle = font.previewStyle): Typeface? {
         if (font.localFile != null && font.localFile.exists()) {
-            val key = key(font.family, style)
-            return memory.getOrPut(key) { Typeface.createFromFile(font.localFile) }
+            val k = key(font, style)
+            return memory.getOrPut(k) { Typeface.createFromFile(font.localFile) }
         }
-        return peek(font.family, style)
+        return memory[key(font, style)]
     }
 
     suspend fun load(font: FontInfo, style: FontStyle = font.previewStyle): Typeface? {
         if (font.localFile != null && font.localFile.exists()) {
-            val key = key(font.family, style)
-            return memory.getOrPut(key) { Typeface.createFromFile(font.localFile) }
+            val k = key(font, style)
+            return memory.getOrPut(k) { Typeface.createFromFile(font.localFile) }
         }
-        val key = key(font.family, style)
-        memory[key]?.let { return it }
-        if (failed.contains(key)) return null
+        val k = key(font, style)
+        memory[k]?.let { return it }
+        if (failed.contains(k)) return null
         return limit.withPermit {
             withContext(Dispatchers.IO) {
-                memory[key] ?: runCatching {
-                    val f = fileFor(font.family, style)
+                memory[k] ?: runCatching {
+                    val f = fileFor(font, style)
                     if (!f.exists() || f.length() == 0L) {
-                        if (font.directDownloadUrl != null) {
-                            downloadDirect(font.directDownloadUrl, f)
+                        val directUrl = font.resolveStyleUrl(style)
+                        if (directUrl != null) {
+                            downloadUrlToFile(directUrl, f)
                         } else {
                             download(font.family, style, f)
                         }
@@ -225,22 +255,22 @@ class FontLoader(context: Context) {
                     } else {
                         f.setLastModified(System.currentTimeMillis())
                     }
-                    Typeface.createFromFile(f).also { memory[key] = it }
+                    Typeface.createFromFile(f).also { memory[k] = it }
                 }.onFailure {
-                    failed.add(key)
-                    fileFor(font.family, style).delete()
+                    failed.add(k)
+                    fileFor(font, style).delete()
                 }.getOrNull()
             }
         }
     }
 
     suspend fun load(family: String, style: FontStyle): Typeface? {
-        val key = key(family, style)
-        memory[key]?.let { return it }
-        if (failed.contains(key)) return null
+        val k = key(family, style)
+        memory[k]?.let { return it }
+        if (failed.contains(k)) return null
         return limit.withPermit {
             withContext(Dispatchers.IO) {
-                memory[key] ?: runCatching {
+                memory[k] ?: runCatching {
                     val f = fileFor(family, style)
                     if (!f.exists() || f.length() == 0L) {
                         download(family, style, f)
@@ -248,17 +278,18 @@ class FontLoader(context: Context) {
                     } else {
                         f.setLastModified(System.currentTimeMillis())
                     }
-                    Typeface.createFromFile(f).also { memory[key] = it }
+                    Typeface.createFromFile(f).also { memory[k] = it }
                 }.onFailure {
-                    failed.add(key)
+                    failed.add(k)
                     fileFor(family, style).delete()
                 }.getOrNull()
             }
         }
     }
 
-    private fun downloadDirect(url: String, target: File) {
+    private fun downloadUrlToFile(url: String, target: File) {
         val conn = URL(url).openConnection() as HttpURLConnection
+        conn.setRequestProperty("User-Agent", "Palettez/2.0 (Android)")
         conn.connectTimeout = 15_000
         conn.readTimeout = 30_000
         var tmp: File? = null
@@ -291,20 +322,7 @@ class FontLoader(context: Context) {
         val axis = if (style.italic) ":ital,wght@1,${style.weight}" else ":wght@${style.weight}"
         val css = httpGet("https://fonts.googleapis.com/css2?family=${URLEncoder.encode(family, "UTF-8")}$axis&display=swap")
         val url = pickFontUrl(css) ?: error("No font URL in CSS")
-        val conn = URL(url).openConnection() as HttpURLConnection
-        conn.connectTimeout = 15_000; conn.readTimeout = 30_000
-        var tmp: File? = null
-        try {
-            if (conn.responseCode !in 200..299) error("HTTP ${conn.responseCode}")
-            val partFile = File(target.parentFile, target.name + ".part")
-            tmp = partFile
-            conn.inputStream.use { input -> partFile.outputStream().use { input.copyTo(it) } }
-            if (!partFile.renameTo(target)) { partFile.copyTo(target, overwrite = true); partFile.delete() }
-            tmp = null
-        } finally {
-            tmp?.delete()
-            conn.disconnect()
-        }
+        downloadUrlToFile(url, target)
     }
 
     /** If the CSS is split by script subsets, prefer the "latin" block. */
@@ -317,5 +335,7 @@ class FontLoader(context: Context) {
         return urlRe.find(css)?.groupValues?.get(1)
     }
 
-    private fun key(family: String, style: FontStyle) = "$family|${style.fileTag}"
+    private fun key(family: String, style: FontStyle) = "Google|$family|${style.fileTag}"
+
+    private fun key(font: FontInfo, style: FontStyle) = "${font.source.name}|${font.family}|${style.fileTag}"
 }

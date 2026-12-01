@@ -1371,7 +1371,7 @@
             </span>
             <span class="spec-item">
               <button class="sha-btn" id="copy-sha-btn" title="Click to copy SHA-256 checksum">
-                <span>SHA-256: 93a648...</span>
+                <span>SHA-256: c3f4e1...</span>
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
               </button>
             </span>
@@ -1500,12 +1500,12 @@
 
             <div class="fix-item">
               <div class="fix-tag-row">
-                <span class="fix-tag tag-feature">FEATURE &bull; FOUNDRIES</span>
+                <span class="fix-tag tag-feature">FEATURE &bull; MULTI-SOURCE TYPOGRAPHY</span>
                 <span class="badge-dot" style="background:var(--grape);" aria-hidden="true"></span>
               </div>
-              <h3 class="fix-item-title">Indie Open-Source Foundries</h3>
-              <p class="fix-item-issue"><strong>Need:</strong> Creative brand designers seek distinctive, expressive, and contemporary display typography beyond mainstream catalogues.</p>
-              <p class="fix-item-detail"><strong>Resolution:</strong> Curated collection of 15 celebrated SIL OFL typefaces from The League of Moveable Type, Velvetyne Type Foundry (VTF), and Collletttivo with direct downloads.</p>
+              <h3 class="fix-item-title">Fontshare, Fontsource &amp; Indie Foundries</h3>
+              <p class="fix-item-issue"><strong>Need:</strong> Creative brand designers want free &amp; open-source typefaces from modern indie foundries beyond a single catalog.</p>
+              <p class="fix-item-detail"><strong>Resolution:</strong> Added live catalogs for <strong>Fontshare</strong> (100 ITF commercial-free families), <strong>Fontsource</strong> (119+ non-Google OSS families like Geist, Monaspace, Commit Mono, Aileron), and 21 verified multi-weight typefaces from <strong>Velvetyne</strong>, <strong>Collletttivo</strong>, and <strong>The League of Moveable Type</strong>.</p>
             </div>
 
             <div class="fix-item">
@@ -1843,13 +1843,13 @@
           </div>
         </article>
 
-        <!-- Google Fonts Catalog -->
+        <!-- Multi-Source Typography Catalog -->
         <article class="feature-card card-sage">
           <div>
             <div class="feature-tag">Tool 03</div>
-            <h3 class="feature-title">GOOGLE FONTS SPECIMEN</h3>
+            <h3 class="feature-title">MULTI-SOURCE TYPOGRAPHY</h3>
             <p class="feature-body">
-              The full Google Fonts catalog refreshes in the background and works completely offline. Test any font with live custom preview text, full alphabet specimen waterfalls, and download .ttf archives.
+              Browse 2,200+ free fonts across Google Fonts, Fontshare, Fontsource, and Indie Foundries (Velvetyne, Collletttivo, The League of Moveable Type), plus import custom .ttf/.otf files offline.
             </p>
           </div>
           <div class="interactive-font-box">
@@ -1863,11 +1863,11 @@
             <div class="feature-tag">Privacy Promise</div>
             <h3 class="feature-title">100% LOCAL-FIRST</h3>
             <p class="feature-body">
-              No accounts, no analytics, no ads, no crash reporting SDKs. Your photos and design projects never touch any external server. The only network request is directly to Google Fonts.
+              No accounts, no analytics, no ads, no crash reporting SDKs. Your photos and imported fonts stay on your device. Network traffic is solely HTTPS requests to open font catalogs.
             </p>
           </div>
           <div style="font-family: var(--font-mono); font-size: 13px; font-weight: 600;">
-            ✓ INTERNET permission solely for Google Fonts
+            ✓ INTERNET permission solely for open font catalogs
           </div>
         </article>
       </div>
@@ -1975,7 +1975,7 @@
 
       // 3. SHA-256 Copy
       const copyShaBtn = document.getElementById('copy-sha-btn');
-      const SHA256_HASH = '93a6480187f82d267febb52b880c81e3f3397440e71b06b90e84792f5048292d';
+      const SHA256_HASH = 'c3f4e146620370b9d3d2f44fbc59947383dc637dc365f25e60f11943ebdef23d';
       copyShaBtn.addEventListener('click', () => {
         navigator.clipboard.writeText(SHA256_HASH).then(() => {
           showToast('Copied SHA-256 hash to clipboard');

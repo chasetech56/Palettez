@@ -207,7 +207,8 @@ fun FontDetailScreen(
                             if (f.exists() && f.length() > 0L) {
                                 val name = WeightNames[style.weight] ?: "${style.weight}"
                                 val itTag = if (style.italic) "Italic" else ""
-                                val entryName = "${font.family}-$name$itTag.ttf"
+                                val ext = f.extension.ifBlank { "ttf" }
+                                val entryName = "${font.family}-$name$itTag.$ext"
                                 zos.putNextEntry(ZipEntry(entryName))
                                 zos.write(f.readBytes())
                                 zos.closeEntry()
@@ -241,7 +242,8 @@ fun FontDetailScreen(
                                 if (f.exists() && f.length() > 0L) {
                                     val name = WeightNames[style.weight] ?: "${style.weight}"
                                     val itTag = if (style.italic) "Italic" else ""
-                                    val entryName = "${fInfo.family}/$name$itTag.ttf"
+                                    val ext = f.extension.ifBlank { "ttf" }
+                                    val entryName = "${fInfo.family}/$name$itTag.$ext"
                                     zos.putNextEntry(ZipEntry(entryName))
                                     zos.write(f.readBytes())
                                     zos.closeEntry()
@@ -342,7 +344,13 @@ fun FontDetailScreen(
                             contentDescription = "Copy embed link",
                             onClick = {
                                 context.copyText(font.embedLink)
-                                message(if (font.source == FontSource.Google) "HTML link copied" else "CSS @font-face copied")
+                                message(
+                                    if (font.source == FontSource.Google || font.source == FontSource.Fontshare || font.source == FontSource.Fontsource) {
+                                        "Embed link copied"
+                                    } else {
+                                        "CSS @font-face copied"
+                                    }
+                                )
                             }
                         )
                     }
@@ -371,6 +379,8 @@ fun FontDetailScreen(
                         )
                         val sourceLabel = when (font.source) {
                             FontSource.Google -> "Google Fonts"
+                            FontSource.Fontshare -> font.foundry?.let { "Fontshare · $it" } ?: "Fontshare"
+                            FontSource.Fontsource -> "Fontsource Open Catalog"
                             FontSource.Indie -> font.foundry ?: "Indie Foundry"
                             FontSource.Imported -> "Imported Font · Local"
                             else -> "Free & Open Source"
@@ -404,7 +414,8 @@ fun FontDetailScreen(
 
                     val subtitle = when (font.source) {
                         FontSource.Imported -> "${font.category.label} · custom font · local file"
-                        FontSource.Indie -> "${font.category.label} · ${font.license}${font.designer?.let { " · by $it" } ?: ""}"
+                        FontSource.Indie, FontSource.Fontshare, FontSource.Fontsource ->
+                            "${font.category.label} · ${font.license}${font.designer?.let { " · by $it" } ?: ""}"
                         else -> "${font.category.label} · open source font family"
                     }
                     Text(
@@ -413,7 +424,7 @@ fun FontDetailScreen(
                     )
                 }
 
-                // Info tiles (Styles count & SIL Open License)
+                // Info tiles (Styles count & License)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -449,11 +460,11 @@ fun FontDetailScreen(
                     ) {
                         Column {
                             Text(
-                                text = "Open source",
+                                text = if (font.source == FontSource.Imported) "Local file" else if (font.source == FontSource.Fontshare) "Free use" else "Open source",
                                 style = typography.section.copy(color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                             )
                             Text(
-                                text = "SIL Open Font License",
+                                text = font.license,
                                 style = typography.caption.copy(color = Color(0xFFC9CEC9), fontSize = 12.sp)
                             )
                         }
@@ -624,20 +635,30 @@ fun FontDetailScreen(
                                     pendingSaveStyle = style
                                     val wName = WeightNames[style.weight] ?: "${style.weight}"
                                     val itTag = if (style.italic) "Italic" else ""
-                                    saveSingleLauncher.launch("${font.family}-$wName$itTag.ttf")
+                                    val ext = loader.fileFor(font, style).extension.ifBlank { "ttf" }
+                                    saveSingleLauncher.launch("${font.family}-$wName$itTag.$ext")
                                 }
                             )
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(6.dp))
+                    if (font.source != FontSource.Imported) {
+                        Spacer(modifier = Modifier.height(6.dp))
 
-                    // External link
-                    Text(
-                        text = "Open on Google Fonts ↗",
-                        style = typography.body.copy(color = cardBgColor, fontWeight = FontWeight.Bold),
-                        modifier = Modifier.clickable { context.openUrl(font.specimenUrl) }
-                    )
+                        // External specimen link
+                        val openLabel = when (font.source) {
+                            FontSource.Google -> "Open on Google Fonts ↗"
+                            FontSource.Fontshare -> "Open on Fontshare ↗"
+                            FontSource.Fontsource -> "Open on Fontsource ↗"
+                            FontSource.Indie -> "Open on ${font.foundry ?: "Foundry"} ↗"
+                            else -> "Open specimen page ↗"
+                        }
+                        Text(
+                            text = openLabel,
+                            style = typography.body.copy(color = cardBgColor, fontWeight = FontWeight.Bold),
+                            modifier = Modifier.clickable { context.openUrl(font.specimenUrl) }
+                        )
+                    }
 
                 } else {
                     // TAB 1: PAIRINGS & STUDIO (FP-1 .. FP-6)

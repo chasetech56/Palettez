@@ -157,7 +157,7 @@ fun FontsScreen(
         return
     }
 
-    val visibleFonts = remember(vm.fonts, vm.query, vm.category, vm.sourceFilter, vm.sort) {
+    val visibleFonts = remember(vm.googleFonts, vm.fontshareFonts, vm.fontsourceFonts, vm.importedFonts, vm.query, vm.category, vm.sourceFilter, vm.sort) {
         vm.visible()
     }
 
@@ -171,7 +171,7 @@ fun FontsScreen(
         // 1. Header with Import & Refresh buttons
         item {
             ScreenHeader(
-                subtitle = "Google Fonts & Indie Foundries · Local-First",
+                subtitle = "Google Fonts, Fontshare, Fontsource & Indie · Local-First",
                 title = "FONTS",
                 actions = {
                     Row(
@@ -231,7 +231,7 @@ fun FontsScreen(
                     Box(modifier = Modifier.weight(1f)) {
                         if (vm.query.isEmpty()) {
                             Text(
-                                text = "Search 'serif', 'mono', a name…",
+                                text = "Search font, 'fontshare', 'velvetyne', 'mono'…",
                                 style = typography.body.copy(color = colors.inkMuted, fontSize = 15.sp)
                             )
                         }
@@ -265,8 +265,16 @@ fun FontsScreen(
             }
         }
 
-        // 2.5 Source Selector Row: [All] [Google Fonts] [Indie Foundries] [Imported]
+        // 2.5 Source Selector Row: [All] [Google] [Fontshare] [Fontsource] [Indie] [Imported]
         item {
+            val sourceOptions = listOf(
+                FontSource.All to "All (${vm.fonts.size})",
+                FontSource.Google to if (vm.googleFonts.isNotEmpty()) "Google (${vm.googleFonts.size})" else "Google Fonts",
+                FontSource.Fontshare to if (vm.fontshareFonts.isNotEmpty()) "Fontshare (${vm.fontshareFonts.size})" else "Fontshare",
+                FontSource.Fontsource to if (vm.fontsourceFonts.isNotEmpty()) "Fontsource (${vm.fontsourceFonts.size})" else "Fontsource",
+                FontSource.Indie to "Indie (${vm.indieFonts.size})",
+                FontSource.Imported to "Imported (${vm.importedFonts.size})",
+            )
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -274,17 +282,12 @@ fun FontsScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                listOf(
-                    FontSource.All to "All Sources",
-                    FontSource.Google to "Google Fonts",
-                    FontSource.Indie to "Indie (${vm.indieFonts.size})",
-                    FontSource.Imported to "Imported (${vm.importedFonts.size})",
-                ).forEach { (src, label) ->
+                sourceOptions.forEach { (src, label) ->
                     val isSelected = vm.sourceFilter == src
                     Box(
                         modifier = Modifier
-                            .height(34.dp)
-                            .clip(RoundedCornerShape(17.dp))
+                            .height(40.dp)
+                            .clip(RoundedCornerShape(20.dp))
                             .background(if (isSelected) colors.ink else colors.surface)
                             .clickable { vm.sourceFilter = src }
                             .padding(horizontal = 14.dp),
@@ -554,16 +557,42 @@ fun FontsScreen(
                             .padding(40.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(
-                            text = "No fonts match.",
-                            style = typography.body.copy(color = colors.inkMuted, fontSize = 15.sp)
-                        )
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            val isRemoteEmpty = (vm.sourceFilter == FontSource.Google && vm.googleFonts.isEmpty()) ||
+                                (vm.sourceFilter == FontSource.Fontshare && vm.fontshareFonts.isEmpty()) ||
+                                (vm.sourceFilter == FontSource.Fontsource && vm.fontsourceFonts.isEmpty())
+                            Text(
+                                text = if (isRemoteEmpty) "${vm.sourceFilter.label} hasn't synced yet." else "No fonts match.",
+                                style = typography.body.copy(color = colors.inkMuted, fontSize = 15.sp),
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                            )
+                            if (isRemoteEmpty) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(20.dp))
+                                        .background(colors.ink)
+                                        .clickable {
+                                            vm.refresh(force = true)
+                                            message("Syncing font catalogs…")
+                                        }
+                                        .padding(horizontal = 20.dp, vertical = 10.dp)
+                                ) {
+                                    Text(
+                                        text = "SYNC CATALOGS",
+                                        style = typography.label.copy(color = colors.ground, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
         } else {
             // 8. Font Cards List
-            items(visibleFonts, key = { it.family }) { font ->
+            items(visibleFonts, key = { "${it.source.name}:${it.family}" }) { font ->
                 val cardIndex = remember(font.family) {
                     kotlin.math.abs(font.family.hashCode()) % FONT_CARD_BLOCKS.size
                 }
@@ -673,8 +702,8 @@ private fun FontPreviewCard(
                     )
                 }
 
-                // Source tag if not standard Google Font
-                if (font.source == FontSource.Imported) {
+                // Source tag when non-Google (or distinct source badge)
+                if (font.source != FontSource.Google && font.source != FontSource.All) {
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(12.dp))
@@ -682,23 +711,7 @@ private fun FontPreviewCard(
                             .padding(horizontal = 8.dp, vertical = 4.dp)
                     ) {
                         Text(
-                            text = "LOCAL",
-                            style = TextStyle(
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = textColor
-                            )
-                        )
-                    }
-                } else if (font.source == FontSource.Indie) {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(textColor.copy(alpha = 0.22f))
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
-                    ) {
-                        Text(
-                            text = "INDIE",
+                            text = font.source.badge,
                             style = TextStyle(
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,

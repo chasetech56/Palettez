@@ -8,8 +8,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
-
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 
@@ -17,18 +18,22 @@ enum class FontSort(val label: String) { Newest("Newest"), Popular("Popular"), A
 
 class FontsViewModel(app: Application) : AndroidViewModel(app) {
 
-    private val catalog = FontCatalog(app)
+    private val googleCatalog = FontCatalog(app)
+    private val fontshareCatalog = FontshareCatalog(app)
+    private val fontsourceCatalog = FontsourceCatalog(app)
     val loader = FontLoader(app)
 
-    private var googleFonts by mutableStateOf<List<FontInfo>>(emptyList())
+    var googleFonts by mutableStateOf<List<FontInfo>>(emptyList()); private set
+    var fontshareFonts by mutableStateOf<List<FontInfo>>(emptyList()); private set
+    var fontsourceFonts by mutableStateOf<List<FontInfo>>(emptyList()); private set
     var importedFonts by mutableStateOf<List<FontInfo>>(emptyList()); private set
     val indieFonts = IndieFontsCatalog.getIndieFonts()
 
     val fonts: List<FontInfo>
-        get() = importedFonts + indieFonts + googleFonts
+        get() = importedFonts + fontshareFonts + indieFonts + fontsourceFonts + googleFonts
 
     var loading by mutableStateOf(false); private set
-    var status by mutableStateOf("Loading font list…"); private set
+    var status by mutableStateOf("Loading font catalogs…"); private set
 
     var query by mutableStateOf("")
     var category by mutableStateOf(FontCategory.All)
@@ -42,8 +47,15 @@ class FontsViewModel(app: Application) : AndroidViewModel(app) {
     init {
         viewModelScope.launch {
             loadImportedFonts()
-            catalog.cached(currentWindowDays)?.let {
-                googleFonts = it
+            coroutineScope {
+                val gDeferred = async { googleCatalog.cached(currentWindowDays) }
+                val fsDeferred = async { fontshareCatalog.cached(currentWindowDays) }
+                val ossDeferred = async { fontsourceCatalog.cached(currentWindowDays) }
+                gDeferred.await()?.let { googleFonts = it }
+                fsDeferred.await()?.let { fontshareFonts = it }
+                ossDeferred.await()?.let { fontsourceFonts = it }
+            }
+            if (googleFonts.isNotEmpty() || fontshareFonts.isNotEmpty() || fontsourceFonts.isNotEmpty()) {
                 updateStatus(fromCache = true, windowDays = currentWindowDays)
             }
         }
@@ -77,51 +89,76 @@ class FontsViewModel(app: Application) : AndroidViewModel(app) {
     fun applySettings(refreshOnOpen: Boolean, windowDays: Int) {
         currentWindowDays = windowDays
         val today = LocalDate.now()
-        if (googleFonts.isNotEmpty()) {
-            googleFonts = googleFonts.map { font ->
+        val refreshWindow: (List<FontInfo>) -> List<FontInfo> = { list ->
+            list.map { font ->
                 val isNew = runCatching {
                     ChronoUnit.DAYS.between(LocalDate.parse(font.dateAdded.take(10)), today) <= windowDays
                 }.getOrDefault(false)
                 font.copy(isNew = isNew)
             }
+        }
+        if (googleFonts.isNotEmpty()) googleFonts = refreshWindow(googleFonts)
+        if (fontshareFonts.isNotEmpty()) fontshareFonts = refreshWindow(fontshareFonts)
+        if (fontsourceFonts.isNotEmpty()) fontsourceFonts = refreshWindow(fontsourceFonts)
+
+        if (googleFonts.isNotEmpty() || fontshareFonts.isNotEmpty() || fontsourceFonts.isNotEmpty()) {
             updateStatus(fromCache = true, windowDays = windowDays)
         }
+
         // SE-4: Respect "Update font list on open"; only hit network automatically if enabled
         if (!initialRefreshChecked) {
             initialRefreshChecked = true
             if (refreshOnOpen) {
                 refresh(force = true, windowDays = windowDays)
-            } else if (googleFonts.isEmpty()) {
-                status = "Offline cache empty — tap refresh to download Google Fonts."
+            } else if (googleFonts.isEmpty() && fontshareFonts.isEmpty() && fontsourceFonts.isEmpty()) {
+                status = "Showing ${indieFonts.size} indie fonts — tap refresh to sync Google Fonts, Fontshare & Fontsource."
             }
         }
     }
 
     fun refresh(force: Boolean = true, windowDays: Int = currentWindowDays) {
-        if (loading || (!force && googleFonts.isNotEmpty())) return
+        if (loading || (!force && googleFonts.isNotEmpty() && fontshareFonts.isNotEmpty() && fontsourceFonts.isNotEmpty())) return
         loader.retryFailed()
         viewModelScope.launch {
             loading = true
             loadImportedFonts()
-            runCatching { catalog.download(windowDays) }
-                .onSuccess { googleFonts = it; updateStatus(fromCache = false, windowDays = windowDays) }
-                .onFailure {
-                    status = if (googleFonts.isEmpty()) "Couldn't reach Google Fonts. Check your connection and tap refresh."
-                    else "Offline — showing the list saved ${relative(catalog.cachedAt)}."
-                }
+
+            var anySuccess = false
+            coroutineScope {
+                val gJob = async { runCatching { googleCatalog.download(windowDays) } }
+                val fsJob = async { runCatching { fontshareCatalog.download(windowDays) } }
+                val ossJob = async { runCatching { fontsourceCatalog.download(windowDays) } }
+
+                gJob.await().onSuccess { googleFonts = it; anySuccess = true }
+                fsJob.await().onSuccess { fontshareFonts = it; anySuccess = true }
+                ossJob.await().onSuccess { fontsourceFonts = it; anySuccess = true }
+            }
+
+            if (anySuccess) {
+                updateStatus(fromCache = false, windowDays = windowDays)
+            } else if (googleFonts.isEmpty() && fontshareFonts.isEmpty() && fontsourceFonts.isEmpty()) {
+                status = "Offline — showing ${indieFonts.size} indie fonts. Connect & tap refresh for full catalogs."
+            } else {
+                status = "Offline — showing saved catalogs (${relative(googleCatalog.cachedAt)})."
+            }
             loading = false
         }
     }
 
     private fun updateStatus(fromCache: Boolean, windowDays: Int = currentWindowDays) {
         val total = fonts.size
+        val activeSources = buildList {
+            if (googleFonts.isNotEmpty()) add("Google Fonts")
+            if (fontshareFonts.isNotEmpty()) add("Fontshare")
+            if (fontsourceFonts.isNotEmpty()) add("Fontsource")
+            add("Indie")
+            if (importedFonts.isNotEmpty()) add("Imported")
+        }.size
         val newCount = fonts.count { it.isNew }
         status = buildString {
-            append("%,d families".format(total))
-            if (importedFonts.isNotEmpty()) append(" · ${importedFonts.size} imported")
-            append(" · ${indieFonts.size} indie")
+            append("%,d families across $activeSources sources".format(total))
             if (newCount > 0) append(" · $newCount new")
-            append(if (fromCache) " · saved ${relative(catalog.cachedAt)}" else " · up to date")
+            append(if (fromCache) " · saved ${relative(googleCatalog.cachedAt)}" else " · up to date")
         }
     }
 
@@ -136,6 +173,7 @@ class FontsViewModel(app: Application) : AndroidViewModel(app) {
                 (q.isEmpty() ||
                     it.family.contains(q, ignoreCase = true) ||
                     it.category.label.contains(q, ignoreCase = true) ||
+                    it.source.label.contains(q, ignoreCase = true) ||
                     (it.foundry?.contains(q, ignoreCase = true) == true) ||
                     (it.designer?.contains(q, ignoreCase = true) == true))
         }

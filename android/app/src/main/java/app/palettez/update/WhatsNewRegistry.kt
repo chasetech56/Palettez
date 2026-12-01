@@ -35,13 +35,18 @@ object WhatsNewRegistry {
                     tag = ChangeTag.New
                 ),
                 ReleaseItem(
+                    title = "Fontshare & Fontsource Open Catalogs",
+                    description = "Added Indian Type Foundry's Fontshare (100 commercial-free families) and Fontsource's non-Google open catalog (119+ families like Geist, Monaspace, Commit Mono, Aileron, Uncut Sans).",
+                    tag = ChangeTag.New
+                ),
+                ReleaseItem(
                     title = "Indie Open-Source Foundries",
-                    description = "Curated collection of 15 celebrated open-source typefaces from The League of Moveable Type, Velvetyne, and Collletttivo.",
+                    description = "Curated collection of 21 verified open-source typefaces from Velvetyne, Collletttivo, and The League of Moveable Type with multi-weight previews.",
                     tag = ChangeTag.New
                 ),
                 ReleaseItem(
                     title = "Multi-Source Typography Navigation",
-                    description = "Filter fonts by All Sources, Google Fonts, Indie Foundries, or your Imported custom fonts with live preview badges.",
+                    description = "Filter fonts across All Sources, Google Fonts, Fontshare, Fontsource, Indie Foundries, and Local Imported fonts with source badges and live counts.",
                     tag = ChangeTag.New
                 ),
                 ReleaseItem(

@@ -1,22 +1,31 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
     Restricts network traffic to HTTPS only.
-    The only outbound hosts Palettez ever contacts are the three Google Fonts hosts:
-      - fonts.google.com        (font catalog metadata)
-      - fonts.googleapis.com    (CSS2 font descriptor API)
-      - fonts.gstatic.com       (TTF font file CDN)
-    All other cleartext traffic is blocked by the base-config below.
+    Palettez never uploads user images, accounts, or analytics.
+    Outbound HTTPS hosts are used solely to fetch free/open-source font catalogs and font files:
+      - fonts.google.com        (Google Fonts catalog metadata)
+      - fonts.googleapis.com    (Google Fonts CSS2 API)
+      - fonts.gstatic.com       (Google Fonts TTF CDN)
+      - api.fontshare.com       (Fontshare catalog & CSS API)
+      - cdn.fontshare.com       (Fontshare TTF CDN)
+      - api.fontsource.org      (Fontsource open-source catalog)
+      - cdn.jsdelivr.net        (Fontsource TTF CDN)
+      - raw.githubusercontent.com (Indie open-source foundries)
+    All cleartext HTTP traffic is blocked by the base-config below.
 -->
 <network-security-config>
     <!-- Block all cleartext (HTTP) traffic by default. -->
     <base-config cleartextTrafficPermitted="false" />
 
-    <!-- Explicitly allow HTTPS to Google Fonts and verified Open-Source Font Repositories. -->
+    <!-- Explicitly allow HTTPS to verified open-source and free font hosts. -->
     <domain-config cleartextTrafficPermitted="false">
         <domain includeSubdomains="false">fonts.google.com</domain>
         <domain includeSubdomains="false">fonts.googleapis.com</domain>
         <domain includeSubdomains="false">fonts.gstatic.com</domain>
-        <domain includeSubdomains="false">raw.githubusercontent.com</domain>
+        <domain includeSubdomains="false">api.fontshare.com</domain>
+        <domain includeSubdomains="false">cdn.fontshare.com</domain>
+        <domain includeSubdomains="false">api.fontsource.org</domain>
         <domain includeSubdomains="false">cdn.jsdelivr.net</domain>
+        <domain includeSubdomains="false">raw.githubusercontent.com</domain>
     </domain-config>
 </network-security-config>

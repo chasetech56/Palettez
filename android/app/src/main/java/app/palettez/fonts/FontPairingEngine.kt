@@ -191,19 +191,38 @@ object FontPairingEngine {
     }
 
     /**
-     * Generates a combined Google Fonts embed snippet (<link> and CSS) for both fonts (FP-5).
+     * Generates a combined embed snippet (<link> / @font-face and CSS variables) for both fonts (FP-5).
      */
     fun getDualEmbedSnippet(fontA: FontInfo, fontB: FontInfo): String {
-        val encA = URLEncoder.encode(fontA.family, "UTF-8")
-        val encB = URLEncoder.encode(fontB.family, "UTF-8")
-        val specA = fontA.embedSpec
-        val specB = fontB.embedSpec
+        if (fontA.source == FontSource.Google && fontB.source == FontSource.Google) {
+            val encA = URLEncoder.encode(fontA.family, "UTF-8")
+            val encB = URLEncoder.encode(fontB.family, "UTF-8")
+            val specA = fontA.embedSpec
+            val specB = fontB.embedSpec
+
+            return buildString {
+                append("<!-- Google Fonts Pairing: ${fontA.family} + ${fontB.family} -->\n")
+                append("<link rel=\"preconnect\" href=\"https://fonts.googleapis.com\">\n")
+                append("<link rel=\"preconnect\" href=\"https://fonts.gstatic.com\" crossorigin>\n")
+                append("<link href=\"https://fonts.googleapis.com/css2?family=$encA$specA&family=$encB$specB&display=swap\" rel=\"stylesheet\">\n\n")
+                append("/* CSS Variables */\n")
+                append(":root {\n")
+                append("  --font-headline: \"${fontA.family}\", ${fontA.genericFallback};\n")
+                append("  --font-body: \"${fontB.family}\", ${fontB.genericFallback};\n")
+                append("}\n\n")
+                append("h1, h2, h3 {\n")
+                append("  font-family: var(--font-headline);\n")
+                append("}\n\n")
+                append("p, body, input {\n")
+                append("  font-family: var(--font-body);\n")
+                append("}")
+            }
+        }
 
         return buildString {
-            append("<!-- Google Fonts Pairing: ${fontA.family} + ${fontB.family} -->\n")
-            append("<link rel=\"preconnect\" href=\"https://fonts.googleapis.com\">\n")
-            append("<link rel=\"preconnect\" href=\"https://fonts.gstatic.com\" crossorigin>\n")
-            append("<link href=\"https://fonts.googleapis.com/css2?family=$encA$specA&family=$encB$specB&display=swap\" rel=\"stylesheet\">\n\n")
+            append("<!-- Multi-Source Font Pairing: ${fontA.family} (${fontA.source.label}) + ${fontB.family} (${fontB.source.label}) -->\n")
+            append(fontA.embedLink).append("\n\n")
+            append(fontB.embedLink).append("\n\n")
             append("/* CSS Variables */\n")
             append(":root {\n")
             append("  --font-headline: \"${fontA.family}\", ${fontA.genericFallback};\n")

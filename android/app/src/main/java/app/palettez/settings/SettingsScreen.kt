@@ -583,7 +583,7 @@ fun SettingsScreen(
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = "Your images stay on this phone. The app only connects to Google Fonts, to get the font list and font files. No account, no tracking.",
+                        text = "Your images and imported fonts stay on this phone. Network access only fetches free & open-source font catalogs (Google Fonts, Fontshare, Fontsource, Indie Foundries) and font files. No account, no tracking.",
                         style = typography.body.copy(fontSize = 14.sp, lineHeight = 20.sp),
                         color = Color(0xFFDADFDA),
                     )
