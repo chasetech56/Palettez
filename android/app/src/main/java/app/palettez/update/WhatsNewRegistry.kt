@@ -30,6 +30,11 @@ object WhatsNewRegistry {
             headline = "Welcome to Palettez 2.0 Beta! Major multi-source typography engine:",
             items = listOf(
                 ReleaseItem(
+                    title = "Font of the Day Spotlight",
+                    description = "Daily curated typographic dossiers featuring origin history, real-world use case scenarios, recommended weights, and live font pairings.",
+                    tag = ChangeTag.New
+                ),
+                ReleaseItem(
                     title = "Local Font Import (.ttf / .otf)",
                     description = "Import any font directly from your device via Storage Access Framework with zero network traffic and local sandboxed storage.",
                     tag = ChangeTag.New

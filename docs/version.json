@@ -3,13 +3,13 @@
   "versionName": "2.0.0-beta",
   "downloadUrl": "https://chasetech56.github.io/Palettez/releases/palettez-v2.0.0-beta.apk",
   "homepageUrl": "https://chasetech56.github.io/Palettez/",
-  "sha256": "c3f4e146620370b9d3d2f44fbc59947383dc637dc365f25e60f11943ebdef23d",
+  "sha256": "78618cdbda9dafa95bee25d78d5d652ae1748f6cb5be223b494f113dc41641de",
   "releaseNotes": [
-    "Major 2.0 Beta: Multi-Source Typography & Local Font Import",
+    "Major 2.0 Beta: Multi-Source Typography, Font of the Day & Local Font Import",
+    "Font of the Day Spotlight: Daily curated typography dossiers (starting with Inter) featuring origin history, use case scenarios, recommended weights, and live pairings",
     "Fontshare (ITF): Live catalog of 100 commercial-free designer families with per-weight .ttf downloads",
     "Fontsource Open Catalog: 119+ non-Google open-source families (Geist, Monaspace, Commit Mono, Aileron, Uncut Sans, etc.)",
     "Indie Open-Source Foundries: 21 curated multi-weight families from Velvetyne, Collletttivo, and The League of Moveable Type",
-    "Local Font Import (.ttf/.otf) via Storage Access Framework with 100% offline private sandbox & binary header parser",
-    "Refined Card Presentation: Dual-column metrics for 1:1 square cards, improved swatch block ratios, and generous bottom breathing room"
+    "Local Font Import (.ttf/.otf) via Storage Access Framework with 100% offline private sandbox & binary header parser"
   ]
 }

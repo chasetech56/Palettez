@@ -1371,7 +1371,7 @@
             </span>
             <span class="spec-item">
               <button class="sha-btn" id="copy-sha-btn" title="Click to copy SHA-256 checksum">
-                <span>SHA-256: c3f4e1...</span>
+                <span>SHA-256: 78618c...</span>
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
               </button>
             </span>
@@ -1488,6 +1488,16 @@
           </div>
 
           <div class="fix-items-grid">
+            <div class="fix-item">
+              <div class="fix-tag-row">
+                <span class="fix-tag tag-feature">FEATURE &bull; SPOTLIGHT</span>
+                <span class="badge-dot" style="background:var(--lime);" aria-hidden="true"></span>
+              </div>
+              <h3 class="fix-item-title">Font of the Day</h3>
+              <p class="fix-item-issue"><strong>Inspiration:</strong> Designers benefit from guided daily typographic context beyond raw font lists.</p>
+              <p class="fix-item-detail"><strong>Resolution:</strong> Added a curated daily spotlight rotation (starting with <strong>Inter</strong>) showcasing origin history, real-world use case scenarios, recommended weights, and live interactive pairings.</p>
+            </div>
+
             <div class="fix-item">
               <div class="fix-tag-row">
                 <span class="fix-tag tag-feature">FEATURE &bull; TYPOGRAPHY</span>
@@ -1975,7 +1985,7 @@
 
       // 3. SHA-256 Copy
       const copyShaBtn = document.getElementById('copy-sha-btn');
-      const SHA256_HASH = 'c3f4e146620370b9d3d2f44fbc59947383dc637dc365f25e60f11943ebdef23d';
+      const SHA256_HASH = '78618cdbda9dafa95bee25d78d5d652ae1748f6cb5be223b494f113dc41641de';
       copyShaBtn.addEventListener('click', () => {
         navigator.clipboard.writeText(SHA256_HASH).then(() => {
           showToast('Copied SHA-256 hash to clipboard');

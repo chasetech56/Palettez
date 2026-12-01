@@ -109,6 +109,8 @@ fun FontsScreen(
     val typography = PalettezTheme.typography
 
     var selectedFont by remember { mutableStateOf<FontInfo?>(null) }
+    var showFontOfTheDay by remember { mutableStateOf(false) }
+    val fontOfTheDay = remember { FontOfTheDayCatalog.forDate() }
 
     val fontPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -125,12 +127,16 @@ fun FontsScreen(
         }
     }
 
-    BackHandler(enabled = selectedFont != null) {
-        selectedFont = null
+    BackHandler(enabled = selectedFont != null || showFontOfTheDay) {
+        if (selectedFont != null) {
+            selectedFont = null
+        } else {
+            showFontOfTheDay = false
+        }
     }
 
-    LaunchedEffect(selectedFont) {
-        onSubscreenChanged(selectedFont != null)
+    LaunchedEffect(selectedFont, showFontOfTheDay) {
+        onSubscreenChanged(selectedFont != null || showFontOfTheDay)
     }
 
     if (selectedFont != null) {
@@ -152,6 +158,18 @@ fun FontsScreen(
                 }
             },
             onBack = { selectedFont = null },
+            modifier = modifier
+        )
+        return
+    }
+
+    if (showFontOfTheDay) {
+        FontOfTheDayScreen(
+            initialEntry = fontOfTheDay,
+            allFonts = vm.fonts,
+            loader = vm.loader,
+            onInspectFont = { selectedFont = it },
+            onBack = { showFontOfTheDay = false },
             modifier = modifier
         )
         return
@@ -303,6 +321,18 @@ fun FontsScreen(
                         )
                     }
                 }
+            }
+        }
+
+        // 2.8 Font of the Day Editorial Spotlight (hidden while actively filtering by search query)
+        if (vm.query.isBlank()) {
+            item {
+                FontOfTheDayBanner(
+                    entry = fontOfTheDay,
+                    allFonts = vm.fonts,
+                    loader = vm.loader,
+                    onOpenSpotlight = { showFontOfTheDay = true }
+                )
             }
         }
 
