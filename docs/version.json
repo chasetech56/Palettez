@@ -1,13 +1,13 @@
 {
-  "versionCode": 8,
-  "versionName": "2.0.1-beta",
-  "downloadUrl": "https://chasetech56.github.io/Palettez/releases/palettez-v2.0.1-beta.apk",
+  "versionCode": 9,
+  "versionName": "2.0.2-beta",
+  "downloadUrl": "https://chasetech56.github.io/Palettez/releases/palettez-v2.0.2-beta.apk",
   "homepageUrl": "https://chasetech56.github.io/Palettez/",
-  "sha256": "dae5cf268b6843828e459cef6bbc8479151326a71cb4038058d5d2e21c891648",
+  "sha256": "7af1cd66fdda49a0a3ce9ba9dda730608f5da741d9a32da5026b94cbd121908a",
   "releaseNotes": [
-    "Two build options live on the homepage: Download Most Stable (v1.2.3) or Beta v2.0.1 (v2.0.1-beta)",
-    "Poster Anatomy Wireframes: Side-by-side Split visual breakdown with Headline, Visual Hook, Logo, CTA & Copy blocks",
-    "1-Tap Block Relabeling + Export 1600px Breakdown Slide PNG, Blueprint SVG & Editable Panel Layouts",
+    "Two build options live on the homepage: Download Most Stable (v1.2.3) or Beta v2.0.2 (v2.0.2-beta)",
+    "Original Palettez Poster Anatomy: Rounded capsules, crosshair media cards, dot-grid paper & Poster Palette / Palettez Bold / Studio Mono themes",
+    "Smarter Poster Detection: Backdrop-invariant filtering, scanline rhythm classifiers, Simple/Balanced/Detailed modes & Flyer Color DNA",
     "Includes all 2.0 features: Palette of the Day (30 presets), Font of the Day, Fontshare, Fontsource & Local Fonts"
   ],
   "stable": {
@@ -24,15 +24,15 @@
     ]
   },
   "beta": {
-    "versionCode": 8,
-    "versionName": "2.0.1-beta",
-    "downloadUrl": "https://chasetech56.github.io/Palettez/releases/palettez-v2.0.1-beta.apk",
+    "versionCode": 9,
+    "versionName": "2.0.2-beta",
+    "downloadUrl": "https://chasetech56.github.io/Palettez/releases/palettez-v2.0.2-beta.apk",
     "homepageUrl": "https://chasetech56.github.io/Palettez/",
-    "sha256": "dae5cf268b6843828e459cef6bbc8479151326a71cb4038058d5d2e21c891648",
+    "sha256": "7af1cd66fdda49a0a3ce9ba9dda730608f5da741d9a32da5026b94cbd121908a",
     "releaseNotes": [
-      "Poster Anatomy Wireframes: Side-by-side Split visual breakdown into Headline, Subheadline, Logo, Visual Hook, Description & CTA zones",
-      "Interactive Blueprint Modes: Switch between Split, Anatomy, Overlay & Columns with Blush Wireframe vs. Role Coded themes & 1-tap zone relabeling",
-      "High-Res Breakdown Slide PNG & Wireframe SVG Export + Open detected poster hierarchies straight into Panel Layouts",
+      "Original Palettez Schematic Design: Warm dot-grid paper canvas, capsule pills for Logo/CTA, crosshair media cards & 3 themes (Poster Palette, Palettez Bold, Studio Mono)",
+      "Improved Multi-Layout Detection: 5x5 backdrop-invariant contrast filter, horizontal scanline stroke periodicity & Simple/Balanced/Detailed granularity",
+      "Flyer Color DNA + Sliver Prevention: Extracts top 5 OKLab poster colors (displayed in app & breakdown slide) and enforces clean minimum block widths",
       "Includes all 2.0 Beta features: Palette of the Day & 30 Presets, Font of the Day, Fontshare, Fontsource, Indie Foundries & Local Font Import"
     ]
   }

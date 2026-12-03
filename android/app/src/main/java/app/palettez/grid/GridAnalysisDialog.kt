@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -31,7 +30,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ViewQuilt
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -46,13 +44,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -68,6 +71,7 @@ import app.palettez.ui.components.ModeSwitch
 import app.palettez.ui.components.PrimaryButton
 import app.palettez.ui.theme.PalettezTheme
 import app.palettez.util.LocalMessenger
+import app.palettez.util.copyText
 import app.palettez.util.writeBytes
 import app.palettez.util.writePng
 import kotlinx.coroutines.Dispatchers
@@ -97,14 +101,15 @@ fun GridAnalysisDialog(
     val colors = PalettezTheme.colors
     val typography = PalettezTheme.typography
 
-    // Compute on-device analysis on background dispatcher
+    var detailLevel by remember(bitmap) { mutableStateOf(AnalysisDetailLevel.BALANCED) }
+    var wireframeTheme by remember { mutableStateOf(WireframeTheme.POSTER_PALETTE) }
     var analysisResult by remember(bitmap) { mutableStateOf<GridAnalysisResult?>(null) }
     var editableBlocks by remember(bitmap) { mutableStateOf<List<PosterBlock>>(emptyList()) }
     var selectedBlockId by remember(bitmap) { mutableStateOf<Int?>(null) }
 
-    LaunchedEffect(bitmap) {
+    LaunchedEffect(bitmap, detailLevel) {
         val computed = withContext(Dispatchers.Default) {
-            GridAnalysisEngine.analyze(bitmap)
+            GridAnalysisEngine.analyze(bitmap, detailLevel = detailLevel)
         }
         analysisResult = computed
         editableBlocks = computed.detectedBlocks
@@ -114,8 +119,8 @@ fun GridAnalysisDialog(
     }
 
     var visualModeIndex by remember { mutableIntStateOf(0) }
-    var useRoleColors by remember { mutableStateOf(false) } // false = Blush Wireframe (#F9C4C8)
     var showReadingOrder by remember { mutableStateOf(false) }
+    var showGuides by remember { mutableStateOf(true) }
 
     val visualMode = AnalysisVisualMode.entries[visualModeIndex]
 
@@ -131,7 +136,8 @@ fun GridAnalysisDialog(
                         sourceBitmap = bitmap,
                         result = res,
                         blocks = editableBlocks,
-                        useRoleColors = useRoleColors,
+                        theme = wireframeTheme,
+                        showGuides = showGuides,
                         isDark = false
                     )
                 }
@@ -148,7 +154,10 @@ fun GridAnalysisDialog(
         if (uri != null && res != null) {
             scope.launch {
                 val svg = withContext(Dispatchers.Default) {
-                    res.copy(detectedBlocks = editableBlocks).toBlueprintSvg(useRoleColors = useRoleColors)
+                    res.copy(detectedBlocks = editableBlocks).toBlueprintSvg(
+                        theme = wireframeTheme,
+                        includeGuides = showGuides
+                    )
                 }
                 val ok = context.writeBytes(uri, svg.toByteArray())
                 message(if (ok) "Saved anatomy wireframe SVG" else "Failed to save SVG")
@@ -171,7 +180,7 @@ fun GridAnalysisDialog(
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 20.dp, vertical = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 // 1. Header
                 Row(
@@ -207,7 +216,36 @@ fun GridAnalysisDialog(
                     onSelect = { visualModeIndex = it }
                 )
 
-                // Style & annotation chips
+                // Granularity row
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    AnalysisDetailLevel.entries.forEach { level ->
+                        ChoiceChip(
+                            label = level.label,
+                            selected = detailLevel == level,
+                            onClick = { detailLevel = level }
+                        )
+                    }
+                    if (visualMode != AnalysisVisualMode.COLUMNS) {
+                        ChoiceChip(
+                            label = if (showGuides) "Guides: On" else "Guides: Off",
+                            selected = showGuides,
+                            onClick = { showGuides = !showGuides }
+                        )
+                        ChoiceChip(
+                            label = if (showReadingOrder) "Order: On" else "Order: Off",
+                            selected = showReadingOrder,
+                            onClick = { showReadingOrder = !showReadingOrder }
+                        )
+                    }
+                }
+
+                // Palettez-original Diagram Theme row
                 if (visualMode != AnalysisVisualMode.COLUMNS) {
                     Row(
                         modifier = Modifier
@@ -216,21 +254,13 @@ fun GridAnalysisDialog(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        ChoiceChip(
-                            label = "Blush Wireframe",
-                            selected = !useRoleColors,
-                            onClick = { useRoleColors = false }
-                        )
-                        ChoiceChip(
-                            label = "Role Coded",
-                            selected = useRoleColors,
-                            onClick = { useRoleColors = true }
-                        )
-                        ChoiceChip(
-                            label = if (showReadingOrder) "Order: On" else "Order: Off",
-                            selected = showReadingOrder,
-                            onClick = { showReadingOrder = !showReadingOrder }
-                        )
+                        WireframeTheme.entries.forEach { themeOption ->
+                            ChoiceChip(
+                                label = themeOption.label,
+                                selected = wireframeTheme == themeOption,
+                                onClick = { wireframeTheme = themeOption }
+                            )
+                        }
                     }
                 }
 
@@ -263,97 +293,101 @@ fun GridAnalysisDialog(
                 } else {
                     when (visualMode) {
                         AnalysisVisualMode.COMPARE -> {
-                            // Side-by-Side Source Poster vs Wireframe Blueprint (matching reference slides)
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(20.dp))
+                                    .clip(RoundedCornerShape(22.dp))
                                     .background(colors.surface)
-                                    .border(1.dp, colors.line, RoundedCornerShape(20.dp))
+                                    .border(1.dp, colors.line, RoundedCornerShape(22.dp))
                                     .padding(12.dp)
                             ) {
-                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                        verticalAlignment = Alignment.Top
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    verticalAlignment = Alignment.Top
+                                ) {
+                                    // Left pane: Source Poster
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally
                                     ) {
-                                        // Left pane: Source Image
-                                        Column(
-                                            modifier = Modifier.weight(1f),
-                                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                                            horizontalAlignment = Alignment.CenterHorizontally
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .aspectRatio(imgRatio)
+                                                .shadow(3.dp, RoundedCornerShape(14.dp))
+                                                .clip(RoundedCornerShape(14.dp))
+                                                .border(1.5.dp, Color(0xFF151515), RoundedCornerShape(14.dp))
+                                                .background(Color(0xFFFBF8F3))
                                         ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .aspectRatio(imgRatio)
-                                                    .border(1.5.dp, Color(0xFF151515))
-                                                    .background(Color.White)
-                                            ) {
-                                                Image(
-                                                    bitmap = bitmap.asImageBitmap(),
-                                                    contentDescription = "Source poster",
-                                                    contentScale = ContentScale.Crop,
-                                                    modifier = Modifier.fillMaxSize()
-                                                )
-                                                // Subtle focus box on source poster matching selected wireframe block
-                                                val sel = editableBlocks.firstOrNull { it.id == selectedBlockId }
-                                                if (sel != null) {
-                                                    Canvas(modifier = Modifier.fillMaxSize()) {
-                                                        val l = sel.left * size.width
-                                                        val t = sel.top * size.height
-                                                        val w = sel.width * size.width
-                                                        val h = sel.height * size.height
-                                                        drawRect(
-                                                            color = Color(0xFFA7D86E).copy(alpha = 0.22f),
-                                                            topLeft = Offset(l, t),
-                                                            size = Size(w, h)
-                                                        )
-                                                        drawRect(
-                                                            color = Color(0xFFA7D86E),
-                                                            topLeft = Offset(l, t),
-                                                            size = Size(w, h),
-                                                            style = Stroke(width = 2.5.dp.toPx())
-                                                        )
-                                                    }
+                                            Image(
+                                                bitmap = bitmap.asImageBitmap(),
+                                                contentDescription = "Source poster",
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier.fillMaxSize()
+                                            )
+                                            val sel = editableBlocks.firstOrNull { it.id == selectedBlockId }
+                                            if (sel != null) {
+                                                Canvas(modifier = Modifier.fillMaxSize()) {
+                                                    val l = sel.left * size.width
+                                                    val t = sel.top * size.height
+                                                    val w = sel.width * size.width
+                                                    val h = sel.height * size.height
+                                                    drawRoundRect(
+                                                        color = Color(0xFFA7D86E).copy(alpha = 0.20f),
+                                                        topLeft = Offset(l, t),
+                                                        size = Size(w, h),
+                                                        cornerRadius = CornerRadius(12f, 12f)
+                                                    )
+                                                    drawRoundRect(
+                                                        color = Color(0xFFA7D86E),
+                                                        topLeft = Offset(l, t),
+                                                        size = Size(w, h),
+                                                        cornerRadius = CornerRadius(12f, 12f),
+                                                        style = Stroke(width = 2.5.dp.toPx())
+                                                    )
                                                 }
                                             }
-                                            Text(
-                                                text = "SOURCE POSTER",
-                                                style = typography.caption.copy(
-                                                    fontSize = 10.sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = colors.inkMuted
-                                                )
-                                            )
                                         }
+                                        Text(
+                                            text = "SOURCE POSTER",
+                                            style = typography.caption.copy(
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = colors.inkMuted
+                                            )
+                                        )
+                                    }
 
-                                        // Right pane: Clean Wireframe Blueprint
-                                        Column(
-                                            modifier = Modifier.weight(1f),
-                                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                                            horizontalAlignment = Alignment.CenterHorizontally
-                                        ) {
-                                            PosterWireframeCanvas(
-                                                blocks = editableBlocks,
-                                                aspectRatio = imgRatio,
-                                                selectedBlockId = selectedBlockId,
-                                                useRoleColors = useRoleColors,
-                                                showReadingOrder = showReadingOrder,
-                                                compact = true,
-                                                onSelectBlock = { selectedBlockId = it },
-                                                modifier = Modifier.fillMaxWidth()
+                                    // Right pane: Original Palettez Anatomy Blueprint
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        PosterWireframeCanvas(
+                                            result = res,
+                                            blocks = editableBlocks,
+                                            aspectRatio = imgRatio,
+                                            selectedBlockId = selectedBlockId,
+                                            theme = wireframeTheme,
+                                            showReadingOrder = showReadingOrder,
+                                            showGuides = showGuides,
+                                            compact = true,
+                                            onSelectBlock = { selectedBlockId = it },
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .shadow(3.dp, RoundedCornerShape(14.dp))
+                                        )
+                                        Text(
+                                            text = "PALETTEZ SCHEMATIC",
+                                            style = typography.caption.copy(
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = colors.inkMuted
                                             )
-                                            Text(
-                                                text = "LAYOUT ANATOMY · TAP BLOCK",
-                                                style = typography.caption.copy(
-                                                    fontSize = 10.sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = colors.inkMuted
-                                                )
-                                            )
-                                        }
+                                        )
                                     }
                                 }
                             }
@@ -363,21 +397,25 @@ fun GridAnalysisDialog(
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(20.dp))
+                                    .clip(RoundedCornerShape(22.dp))
                                     .background(colors.surface)
-                                    .border(1.dp, colors.line, RoundedCornerShape(20.dp))
+                                    .border(1.dp, colors.line, RoundedCornerShape(22.dp))
                                     .padding(16.dp),
                                 contentAlignment = Alignment.Center
                             ) {
                                 PosterWireframeCanvas(
+                                    result = res,
                                     blocks = editableBlocks,
                                     aspectRatio = imgRatio,
                                     selectedBlockId = selectedBlockId,
-                                    useRoleColors = useRoleColors,
+                                    theme = wireframeTheme,
                                     showReadingOrder = showReadingOrder,
+                                    showGuides = showGuides,
                                     compact = false,
                                     onSelectBlock = { selectedBlockId = it },
-                                    modifier = Modifier.fillMaxWidth()
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .shadow(4.dp, RoundedCornerShape(18.dp))
                                 )
                             }
                         }
@@ -400,12 +438,14 @@ fun GridAnalysisDialog(
                                 Box(
                                     modifier = Modifier
                                         .fillMaxSize()
-                                        .background(Color.Black.copy(alpha = 0.24f))
+                                        .background(Color.Black.copy(alpha = 0.28f))
                                 )
                                 OverlayBlocksLayer(
+                                    result = res,
                                     blocks = editableBlocks,
                                     selectedBlockId = selectedBlockId,
-                                    useRoleColors = useRoleColors,
+                                    theme = wireframeTheme,
+                                    showGuides = showGuides,
                                     onSelectBlock = { selectedBlockId = it },
                                     modifier = Modifier.fillMaxSize()
                                 )
@@ -482,7 +522,6 @@ fun GridAnalysisDialog(
                                 )
                             }
 
-                            // Flow strip of clickable role pills
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -490,19 +529,18 @@ fun GridAnalysisDialog(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                editableBlocks.sortedBy { it.readingOrder }.forEachIndexed { idx, block ->
+                                val sorted = editableBlocks.sortedBy { it.readingOrder }
+                                sorted.forEachIndexed { idx, block ->
                                     val isSel = block.id == selectedBlock?.id
+                                    val (fillHex, txtHex) = res.resolveBlockColors(block, idx, wireframeTheme)
                                     Box(
                                         modifier = Modifier
-                                            .clip(RoundedCornerShape(14.dp))
-                                            .background(
-                                                if (isSel) colors.ink
-                                                else parseHexColor(block.role.tintHex)
-                                            )
+                                            .clip(RoundedCornerShape(50))
+                                            .background(if (isSel) colors.ink else parseHexColor(fillHex))
                                             .border(
                                                 width = 1.dp,
-                                                color = if (isSel) colors.ink else Color(0xFF151515).copy(alpha = 0.25f),
-                                                shape = RoundedCornerShape(14.dp)
+                                                color = if (isSel) colors.ink else Color(0xFF151515).copy(alpha = 0.35f),
+                                                shape = RoundedCornerShape(50)
                                             )
                                             .clickable { selectedBlockId = block.id }
                                             .padding(horizontal = 10.dp, vertical = 6.dp)
@@ -512,11 +550,11 @@ fun GridAnalysisDialog(
                                             style = typography.caption.copy(
                                                 fontSize = 12.sp,
                                                 fontWeight = FontWeight.Bold,
-                                                color = if (isSel) colors.onInk else Color(0xFF151515)
+                                                color = if (isSel) colors.onInk else parseHexColor(txtHex)
                                             )
                                         )
                                     }
-                                    if (idx < editableBlocks.lastIndex) {
+                                    if (idx < sorted.lastIndex) {
                                         Text(
                                             text = "->",
                                             style = typography.value.copy(fontSize = 11.sp, color = colors.inkMuted)
@@ -525,7 +563,6 @@ fun GridAnalysisDialog(
                                 }
                             }
 
-                            // Selected Block Details & Quick Role Adjuster
                             if (selectedBlock != null) {
                                 Box(
                                     modifier = Modifier
@@ -572,12 +609,12 @@ fun GridAnalysisDialog(
                                                 val active = selectedBlock.role == candidateRole
                                                 Box(
                                                     modifier = Modifier
-                                                        .clip(RoundedCornerShape(12.dp))
+                                                        .clip(RoundedCornerShape(50))
                                                         .background(if (active) colors.lime else colors.surface)
                                                         .border(
                                                             1.dp,
                                                             if (active) Color(0xFF151515) else colors.line,
-                                                            RoundedCornerShape(12.dp)
+                                                            RoundedCornerShape(50)
                                                         )
                                                         .clickable {
                                                             editableBlocks = editableBlocks.map { blk ->
@@ -589,7 +626,7 @@ fun GridAnalysisDialog(
                                                                 } else blk
                                                             }
                                                         }
-                                                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                                                        .padding(horizontal = 11.dp, vertical = 5.dp)
                                                 ) {
                                                     Text(
                                                         text = candidateRole.displayLabel,
@@ -608,7 +645,7 @@ fun GridAnalysisDialog(
                         }
                     }
 
-                    // 5. Grid & Structure Metrics Card
+                    // 5. Composition, Palette DNA & Grid Metrics Card
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -629,6 +666,54 @@ fun GridAnalysisDialog(
                                     style = typography.body.copy(fontSize = 13.sp, color = colors.inkMuted)
                                 )
                             }
+
+                            if (res.dominantColorsHex.isNotEmpty()) {
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(
+                                        text = "FLYER COLOR DNA (TAP TO COPY)",
+                                        style = typography.caption.copy(
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = colors.inkMuted
+                                        )
+                                    )
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .horizontalScroll(rememberScrollState()),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        res.dominantColorsHex.forEach { hex ->
+                                            Row(
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(50))
+                                                    .background(colors.ground)
+                                                    .border(1.dp, colors.line, RoundedCornerShape(50))
+                                                    .clickable {
+                                                        context.copyText(hex.uppercase())
+                                                        message("Copied ${hex.uppercase()}")
+                                                    }
+                                                    .padding(horizontal = 9.dp, vertical = 5.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(14.dp)
+                                                        .clip(CircleShape)
+                                                        .background(parseHexColor(hex))
+                                                        .border(1.dp, Color(0xFF151515).copy(alpha = 0.25f), CircleShape)
+                                                )
+                                                Text(
+                                                    text = hex.uppercase(),
+                                                    style = typography.value.copy(fontSize = 11.sp, color = colors.ink)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -661,7 +746,6 @@ fun GridAnalysisDialog(
 
                     // 6. Export & Actions
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        // Save Breakdown Slide PNG + Anatomy SVG
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -700,13 +784,11 @@ fun GridAnalysisDialog(
                             }
                         }
 
-                        // Apply detected columns/margins to Columns Grid
                         PrimaryButton(
                             label = "APPLY TO COLUMNS GRID",
                             onClick = { onApplyToColumns(res.toGridSpec()) }
                         )
 
-                        // Open detected wireframe directly in Panel Layouts editor
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -745,70 +827,168 @@ fun GridAnalysisDialog(
 }
 
 /**
- * Architectural Poster Wireframe Blueprint rendering clean pastel blocks
- * with crisp dark ink outlines and centered readable role labels.
+ * Palettez-original Poster Schematic Blueprint:
+ * Uses warm Cream/Dot-Grid studio canvas, role-distinct geometry (capsules for Logo/CTA,
+ * rounded media cards with crosshair guides for Visual Hook, editorial line cards for Copy),
+ * and dynamic contrast-verified typography.
  */
 @Composable
 private fun PosterWireframeCanvas(
+    result: GridAnalysisResult,
     blocks: List<PosterBlock>,
     aspectRatio: Float,
     selectedBlockId: Int?,
-    useRoleColors: Boolean,
+    theme: WireframeTheme,
     showReadingOrder: Boolean,
+    showGuides: Boolean,
     compact: Boolean,
     onSelectBlock: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val typography = PalettezTheme.typography
+    val density = LocalDensity.current
+    val outerShape = RoundedCornerShape(if (compact) 14.dp else 18.dp)
+    val paperBg = Color(0xFFFBF8F3)
 
     BoxWithConstraints(
         modifier = modifier
             .aspectRatio(aspectRatio)
-            .background(Color.White)
-            .border(width = if (compact) 1.5.dp else 2.dp, color = Color(0xFF151515))
+            .clip(outerShape)
+            .background(paperBg)
+            .border(width = if (compact) 1.5.dp else 2.dp, color = Color(0xFF151515), shape = outerShape)
     ) {
         val wPx = constraints.maxWidth.toFloat()
         val hPx = constraints.maxHeight.toFloat()
 
-        blocks.forEach { block ->
+        // Studio dot-grid texture & optional dashed alignment guides
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val step = if (compact) 14.dp.toPx() else 18.dp.toPx()
+            var y = step * 0.5f
+            while (y < size.height) {
+                var x = step * 0.5f
+                while (x < size.width) {
+                    drawCircle(
+                        color = Color(0xFFD7CFC2),
+                        radius = if (compact) 1.1.dp.toPx() else 1.4.dp.toPx(),
+                        center = Offset(x, y)
+                    )
+                    x += step
+                }
+                y += step
+            }
+
+            if (showGuides && blocks.isNotEmpty()) {
+                val minL = blocks.minOf { it.left } * size.width
+                val maxR = blocks.maxOf { it.right } * size.width
+                val minT = blocks.minOf { it.top } * size.height
+                val maxB = blocks.maxOf { it.bottom } * size.height
+                val dash = PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f)
+                val guideColor = Color(0xFF151515).copy(alpha = 0.16f)
+                drawLine(guideColor, Offset(minL, 0f), Offset(minL, size.height), strokeWidth = 1f, pathEffect = dash)
+                drawLine(guideColor, Offset(maxR, 0f), Offset(maxR, size.height), strokeWidth = 1f, pathEffect = dash)
+                drawLine(guideColor, Offset(0f, minT), Offset(size.width, minT), strokeWidth = 1f, pathEffect = dash)
+                drawLine(guideColor, Offset(0f, maxB), Offset(size.width, maxB), strokeWidth = 1f, pathEffect = dash)
+            }
+        }
+
+        blocks.forEachIndexed { idx, block ->
             val bx = (block.left * wPx).roundToInt()
             val by = (block.top * hPx).roundToInt()
-            val bw = max(18, (block.width * wPx).roundToInt())
-            val bh = max(16, (block.bottom * hPx).roundToInt() - by)
+            val bw = max(24, (block.width * wPx).roundToInt())
+            val bh = max(18, (block.bottom * hPx).roundToInt() - by)
             val isSelected = block.id == selectedBlockId
-            val fillColor = parseHexColor(if (useRoleColors) block.role.tintHex else "#F9C4C8")
-            val isNarrowTallRail = block.width < 0.25f && block.height > 0.25f
+            val (fillHex, txtHex) = result.resolveBlockColors(block, idx, theme)
+            val fillColor = parseHexColor(fillHex)
+            val textColor = parseHexColor(txtHex)
 
-            val minSideDp = with(androidx.compose.ui.platform.LocalDensity.current) {
-                min(bw, bh).toDp().value
+            // Original role-differentiated geometry
+            val blockShape = when (block.role) {
+                PosterRole.LOGO, PosterRole.CTA -> RoundedCornerShape(50)
+                PosterRole.VISUAL_HOOK -> RoundedCornerShape(if (compact) 12.dp else 16.dp)
+                PosterRole.HEADLINE -> RoundedCornerShape(if (compact) 10.dp else 14.dp)
+                else -> RoundedCornerShape(if (compact) 8.dp else 12.dp)
             }
+
+            val isNarrowTallRail = block.width < 0.25f && block.height > 0.24f
+            val minSideDp = with(density) { min(bw, bh).toDp().value }
             val labelSize = when {
-                compact -> (minSideDp * 0.24f).coerceIn(8.5f, 13.5f).sp
-                else -> (minSideDp * 0.26f).coerceIn(11f, 20f).sp
+                compact -> (minSideDp * 0.22f).coerceIn(8.0f, 13.0f).sp
+                else -> (minSideDp * 0.25f).coerceIn(10.5f, 18.5f).sp
             }
 
             Box(
                 modifier = Modifier
                     .offset { IntOffset(bx, by) }
                     .size(
-                        width = with(androidx.compose.ui.platform.LocalDensity.current) { bw.toDp() },
-                        height = with(androidx.compose.ui.platform.LocalDensity.current) { bh.toDp() }
+                        width = with(density) { bw.toDp() },
+                        height = with(density) { bh.toDp() }
                     )
+                    .clip(blockShape)
                     .background(fillColor)
                     .border(
                         width = if (isSelected) 2.5.dp else if (compact) 1.25.dp else 1.75.dp,
-                        color = if (isSelected) Color(0xFF151515) else Color(0xFF3A3532)
+                        color = if (isSelected) Color(0xFF151515) else Color(0xFF151515).copy(alpha = 0.85f),
+                        shape = blockShape
                     )
-                    .clickable { onSelectBlock(block.id) }
-                    .padding(horizontal = if (compact) 3.dp else 6.dp, vertical = 2.dp),
+                    .clickable { onSelectBlock(block.id) },
                 contentAlignment = Alignment.Center
             ) {
-                // Active accent corner indicator when selected
+                // Role-distinct schematic texture lines (no solid flat clone look)
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    when (block.role) {
+                        PosterRole.VISUAL_HOOK -> {
+                            val pad = min(size.width, size.height) * 0.12f
+                            drawLine(
+                                color = textColor.copy(alpha = 0.13f),
+                                start = Offset(pad, pad),
+                                end = Offset(size.width - pad, size.height - pad),
+                                strokeWidth = 1.2.dp.toPx()
+                            )
+                            drawLine(
+                                color = textColor.copy(alpha = 0.13f),
+                                start = Offset(size.width - pad, pad),
+                                end = Offset(pad, size.height - pad),
+                                strokeWidth = 1.2.dp.toPx()
+                            )
+                        }
+                        PosterRole.DESCRIPTION -> {
+                            val lineW = size.width * 0.56f
+                            val lx = (size.width - lineW) * 0.5f
+                            val ly = size.height - max(8.dp.toPx(), size.height * 0.18f)
+                            drawLine(
+                                color = textColor.copy(alpha = 0.16f),
+                                start = Offset(lx, ly),
+                                end = Offset(lx + lineW, ly),
+                                strokeWidth = if (compact) 1.5.dp.toPx() else 2.2.dp.toPx(),
+                                cap = StrokeCap.Round
+                            )
+                            drawLine(
+                                color = textColor.copy(alpha = 0.16f),
+                                start = Offset(lx, ly + (if (compact) 4.dp else 6.dp).toPx()),
+                                end = Offset(lx + lineW * 0.68f, ly + (if (compact) 4.dp else 6.dp).toPx()),
+                                strokeWidth = if (compact) 1.5.dp.toPx() else 2.2.dp.toPx(),
+                                cap = StrokeCap.Round
+                            )
+                        }
+                        PosterRole.HEADLINE -> {
+                            val barW = size.width * 0.40f
+                            drawLine(
+                                color = textColor.copy(alpha = 0.25f),
+                                start = Offset((size.width - barW) * 0.5f, 5.dp.toPx()),
+                                end = Offset((size.width + barW) * 0.5f, 5.dp.toPx()),
+                                strokeWidth = if (compact) 2.dp.toPx() else 3.dp.toPx(),
+                                cap = StrokeCap.Round
+                            )
+                        }
+                        else -> Unit
+                    }
+                }
+
                 if (isSelected) {
                     Box(
                         modifier = Modifier
                             .align(Alignment.TopStart)
-                            .padding(2.dp)
+                            .padding(if (block.role == PosterRole.LOGO || block.role == PosterRole.CTA) 4.dp else 3.dp)
                             .size(if (compact) 6.dp else 8.dp)
                             .clip(CircleShape)
                             .background(Color(0xFFA7D86E))
@@ -816,12 +996,11 @@ private fun PosterWireframeCanvas(
                     )
                 }
 
-                // Reading order pill badge
                 if (showReadingOrder) {
                     Box(
                         modifier = Modifier
                             .align(Alignment.TopEnd)
-                            .padding(2.dp)
+                            .padding(3.dp)
                             .clip(CircleShape)
                             .background(Color(0xFF151515))
                             .padding(horizontal = if (compact) 4.dp else 6.dp, vertical = 1.dp)
@@ -837,23 +1016,40 @@ private fun PosterWireframeCanvas(
                     }
                 }
 
+                if (!compact && block.height > 0.14f && block.width > 0.22f) {
+                    Text(
+                        text = "${block.coveragePercent}%",
+                        style = typography.value.copy(
+                            color = textColor.copy(alpha = 0.55f),
+                            fontSize = 10.sp
+                        ),
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(horizontal = 6.dp, vertical = 4.dp)
+                    )
+                }
+
                 val shownLabel = when {
                     compact && isNarrowTallRail && block.displayLabel == "Description" -> "Des-\ncrip-\ntion"
                     isNarrowTallRail && block.displayLabel == "Description" -> "Descrip-\ntion"
+                    block.displayLabel == "Visual Hook" && block.width < block.height * 1.1f -> "Visual\nHook"
+                    block.role == PosterRole.CTA -> "${block.displayLabel} ->"
                     else -> block.displayLabel
                 }
 
                 Text(
                     text = shownLabel,
                     style = typography.body.copy(
-                        color = Color(0xFF151515),
-                        fontWeight = FontWeight.SemiBold,
+                        color = textColor,
+                        fontWeight = FontWeight.Bold,
                         fontSize = labelSize,
                         lineHeight = labelSize * 1.12f
                     ),
                     textAlign = TextAlign.Center,
-                    maxLines = if (isNarrowTallRail) 3 else 2,
-                    overflow = TextOverflow.Ellipsis
+                    softWrap = shownLabel.contains("\n"),
+                    maxLines = if (shownLabel.contains("\n")) 3 else 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = if (compact) 4.dp else 8.dp)
                 )
             }
         }
@@ -861,56 +1057,90 @@ private fun PosterWireframeCanvas(
 }
 
 /**
- * Interactive bounding-box overlay directly on top of the source poster.
+ * Interactive bounding-box overlay with crisp rounded frames and L-shaped crop brackets.
  */
 @Composable
 private fun OverlayBlocksLayer(
+    result: GridAnalysisResult,
     blocks: List<PosterBlock>,
     selectedBlockId: Int?,
-    useRoleColors: Boolean,
+    theme: WireframeTheme,
+    showGuides: Boolean,
     onSelectBlock: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val typography = PalettezTheme.typography
+    val density = LocalDensity.current
 
     BoxWithConstraints(modifier = modifier) {
         val wPx = constraints.maxWidth.toFloat()
         val hPx = constraints.maxHeight.toFloat()
 
-        blocks.forEach { block ->
+        if (showGuides && blocks.isNotEmpty()) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val minL = blocks.minOf { it.left } * size.width
+                val maxR = blocks.maxOf { it.right } * size.width
+                val dash = PathEffect.dashPathEffect(floatArrayOf(8f, 8f), 0f)
+                drawLine(Color.White.copy(alpha = 0.40f), Offset(minL, 0f), Offset(minL, size.height), strokeWidth = 1.dp.toPx(), pathEffect = dash)
+                drawLine(Color.White.copy(alpha = 0.40f), Offset(maxR, 0f), Offset(maxR, size.height), strokeWidth = 1.dp.toPx(), pathEffect = dash)
+            }
+        }
+
+        blocks.forEachIndexed { idx, block ->
             val bx = (block.left * wPx).roundToInt()
             val by = (block.top * hPx).roundToInt()
             val bw = max(24, (block.width * wPx).roundToInt())
             val bh = max(24, (block.bottom * hPx).roundToInt() - by)
             val isSelected = block.id == selectedBlockId
-            val accent = parseHexColor(if (useRoleColors) block.role.tintHex else "#F9C4C8")
+            val (fillHex, _) = result.resolveBlockColors(block, idx, theme)
+            val accent = parseHexColor(fillHex)
+            val strokeColor = if (isSelected) Color(0xFFA7D86E) else accent
+            val cornerShape = if (block.role == PosterRole.LOGO || block.role == PosterRole.CTA) {
+                RoundedCornerShape(50)
+            } else {
+                RoundedCornerShape(10.dp)
+            }
 
             Box(
                 modifier = Modifier
                     .offset { IntOffset(bx, by) }
                     .size(
-                        width = with(androidx.compose.ui.platform.LocalDensity.current) { bw.toDp() },
-                        height = with(androidx.compose.ui.platform.LocalDensity.current) { bh.toDp() }
+                        width = with(density) { bw.toDp() },
+                        height = with(density) { bh.toDp() }
                     )
-                    .background(accent.copy(alpha = if (isSelected) 0.30f else 0.16f))
-                    .border(
-                        width = if (isSelected) 2.5.dp else 1.5.dp,
-                        color = if (isSelected) Color(0xFFA7D86E) else accent
-                    )
+                    .clip(cornerShape)
+                    .background(accent.copy(alpha = if (isSelected) 0.28f else 0.14f))
                     .clickable { onSelectBlock(block.id) }
             ) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    drawRect(
+                        color = strokeColor.copy(alpha = if (isSelected) 0.95f else 0.55f),
+                        style = Stroke(width = if (isSelected) 2.dp.toPx() else 1.dp.toPx())
+                    )
+                    val arm = min(14.dp.toPx(), min(size.width, size.height) * 0.28f)
+                    val sw = if (isSelected) 3.5.dp.toPx() else 2.2.dp.toPx()
+                    drawLine(strokeColor, Offset(0f, 0f), Offset(arm, 0f), strokeWidth = sw)
+                    drawLine(strokeColor, Offset(0f, 0f), Offset(0f, arm), strokeWidth = sw)
+                    drawLine(strokeColor, Offset(size.width, 0f), Offset(size.width - arm, 0f), strokeWidth = sw)
+                    drawLine(strokeColor, Offset(size.width, 0f), Offset(size.width, arm), strokeWidth = sw)
+                    drawLine(strokeColor, Offset(0f, size.height), Offset(arm, size.height), strokeWidth = sw)
+                    drawLine(strokeColor, Offset(0f, size.height), Offset(0f, size.height - arm), strokeWidth = sw)
+                    drawLine(strokeColor, Offset(size.width, size.height), Offset(size.width - arm, size.height), strokeWidth = sw)
+                    drawLine(strokeColor, Offset(size.width, size.height), Offset(size.width, size.height - arm), strokeWidth = sw)
+                }
+
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopStart)
                         .padding(4.dp)
-                        .clip(RoundedCornerShape(6.dp))
+                        .clip(RoundedCornerShape(50))
                         .background(Color(0xFF151515).copy(alpha = 0.88f))
-                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                        .padding(horizontal = 7.dp, vertical = 2.dp)
                 ) {
                     Text(
                         text = "${block.readingOrder} · ${block.displayLabel}",
                         style = typography.caption.copy(
-                            color = accent,
+                            color = strokeColor,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold
                         ),

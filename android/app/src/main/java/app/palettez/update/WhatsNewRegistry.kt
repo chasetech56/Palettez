@@ -24,6 +24,29 @@ object WhatsNewRegistry {
 
     val RELEASES = listOf(
         ReleaseNote(
+            versionCode = 9,
+            versionName = "2.0.2-beta",
+            releaseDate = "December 2026",
+            headline = "Palettez Beta v2.0.2: Original Schematic Shapes, Poster Color DNA & Smarter Detection!",
+            items = listOf(
+                ReleaseItem(
+                    title = "Original Palettez Schematic Shapes & Themes",
+                    description = "Redesigned Poster Anatomy with warm dot-grid paper, capsule pills for Logo/CTA, crosshair media cards, paragraph motifs, and Poster Palette, Palettez Bold & Studio Mono themes.",
+                    tag = ChangeTag.New
+                ),
+                ReleaseItem(
+                    title = "Backdrop-Invariant Flyer Segmentation",
+                    description = "Added 5x5 local high-pass filtering, scanline typography rhythm analysis, Flyer Color DNA extraction, and Simple / Balanced / Detailed granularity modes.",
+                    tag = ChangeTag.Improved
+                ),
+                ReleaseItem(
+                    title = "Sliver Prevention & Clean Wrapping",
+                    description = "Enforced minimum zone widths, tight core snapping, dashed alignment guides toggle, and crisp L-bracket Overlay crop markers.",
+                    tag = ChangeTag.Fixed
+                )
+            )
+        ),
+        ReleaseNote(
             versionCode = 8,
             versionName = "2.0.1-beta",
             releaseDate = "December 2026",

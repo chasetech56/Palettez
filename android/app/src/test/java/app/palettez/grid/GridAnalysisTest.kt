@@ -268,8 +268,10 @@ class GridAnalysisTest {
             "Should detect Headline role",
             result.detectedBlocks.any { it.role == PosterRole.HEADLINE }
         )
-        val svg = result.toBlueprintSvg(useRoleColors = false)
+        assertTrue("All blocks meet minimum width threshold", result.detectedBlocks.all { it.width >= 0.145f })
+        val svg = result.toBlueprintSvg(theme = WireframeTheme.PALETTEZ_BOLD)
         assertTrue(svg.contains("<svg"))
+        assertTrue(svg.contains("id=\"dot-paper\""))
         assertTrue(svg.contains("Visual Hook"))
         assertTrue(svg.contains("</svg>"))
 
@@ -328,5 +330,201 @@ class GridAnalysisTest {
             "Custom layout conversion renders cleanly",
             app.palettez.layout.LayoutEngine.renderLayout(result.toCustomLayoutTemplate().node, 300.0, 400.0).panelCount >= 2
         )
+    }
+
+    /**
+     * Requirement GA-9:
+     * Split-tone two-color backgrounds (e.g. orange top + cream base) do not pollute
+     * foreground block detection; Logo corner, central Visual Hook, and Headline are detected.
+     */
+    @Test
+    fun GA9_splitTonePosterClassification() {
+        val w = 180
+        val h = 240
+        // Smooth two-tone backdrop: warm mango orange upper half, soft cream lower half
+        val pixels = IntArray(w * h) { idx ->
+            val y = idx / w
+            if (y < 95) 0xFFF4A100.toInt() else 0xFFFFF8EC.toInt()
+        }
+
+        // Top-right corner Logo mark
+        for (y in 12 until 34) {
+            for (x in 118 until 166) {
+                val stroke = ((x / 4) + (y / 4)) % 2 == 0
+                pixels[y * w + x] = if (stroke) 0xFFFFFFFF.toInt() else 0xFFF4A100.toInt()
+            }
+        }
+
+        // Center colorful product Visual Hook overlapping split background line
+        for (y in 48 until 152) {
+            for (x in 44 until 136) {
+                val r = (190 + ((x * 2) % 60)).coerceIn(0, 255)
+                val g = (110 + ((y * 3) % 100)).coerceIn(0, 255)
+                val b = (30 + (((x + y) * 2) % 50)).coerceIn(0, 255)
+                pixels[y * w + x] = (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+            }
+        }
+
+        // Bold dark Headline below product
+        for (y in 170 until 202) {
+            for (x in 28 until 152) {
+                val stroke = ((x / 6) + (y / 7)) % 2 == 0
+                pixels[y * w + x] = if (stroke) 0xFFE68900.toInt() else 0xFFFFF8EC.toInt()
+            }
+        }
+
+        // Compact Description footer strip
+        for (y in 212 until 228) {
+            for (x in 34 until 146) {
+                val thinLine = (y % 4 == 0) && ((x / 3) % 2 == 0)
+                pixels[y * w + x] = if (thinLine) 0xFF7A6855.toInt() else 0xFFFFF8EC.toInt()
+            }
+        }
+
+        val result = GridAnalysisEngine.analyzePixels(
+            origW = 1080,
+            origH = 1440,
+            sampleW = w,
+            sampleH = h,
+            pixels = pixels,
+            detailLevel = AnalysisDetailLevel.BALANCED
+        )
+
+        assertTrue("Split-tone poster should yield >= 3 blocks", result.detectedBlocks.size >= 3)
+        assertTrue(
+            "Should identify central Visual Hook",
+            result.detectedBlocks.any { it.role == PosterRole.VISUAL_HOOK }
+        )
+        assertTrue(
+            "Should extract non-empty 5-color Flyer Color DNA",
+            result.dominantColorsHex.size >= 2 && result.dominantColorsHex.all { it.startsWith("#") }
+        )
+    }
+
+    /**
+     * Requirement GA-10:
+     * Three-column flanked layouts (left copy rail | central hero | right copy rail)
+     * detect flanking Description zones cleanly.
+     */
+    @Test
+    fun GA10_threeColumnFlankedPosterLayout() {
+        val w = 180
+        val h = 240
+        val pixels = IntArray(w * h) { 0xFFFBF8F3.toInt() }
+
+        // Top Headline banner
+        for (y in 16 until 52) {
+            for (x in 20 until 160) {
+                val stroke = ((x / 6) + (y / 8)) % 2 == 0
+                pixels[y * w + x] = if (stroke) 0xFF3E2FA0.toInt() else 0xFFFBF8F3.toInt()
+            }
+        }
+
+        // Left & right narrow copy rails flanking central hero
+        for (y in 70 until 182) {
+            for (x in 14 until 46) {
+                val thinLine = (y % 6 < 2) && (x % 4 < 2)
+                pixels[y * w + x] = if (thinLine) 0xFF2D2926.toInt() else 0xFFFBF8F3.toInt()
+            }
+            for (x in 134 until 166) {
+                val thinLine = (y % 6 < 2) && (x % 4 < 2)
+                pixels[y * w + x] = if (thinLine) 0xFF2D2926.toInt() else 0xFFFBF8F3.toInt()
+            }
+        }
+
+        // Central richly illustrated Visual Hook
+        for (y in 68 until 184) {
+            for (x in 62 until 118) {
+                val r = (220 - (x % 40)).coerceIn(0, 255)
+                val g = (140 + (y % 60)).coerceIn(0, 255)
+                val b = (110 + ((x + y) % 50)).coerceIn(0, 255)
+                pixels[y * w + x] = (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+            }
+        }
+
+        // Bottom footer band
+        for (y in 198 until 224) {
+            for (x in 24 until 156) {
+                val thinLine = (y % 5 == 0) && ((x / 3) % 2 == 0)
+                pixels[y * w + x] = if (thinLine) 0xFF151515.toInt() else 0xFFFBF8F3.toInt()
+            }
+        }
+
+        val result = GridAnalysisEngine.analyzePixels(
+            origW = 1080,
+            origH = 1440,
+            sampleW = w,
+            sampleH = h,
+            pixels = pixels,
+            detailLevel = AnalysisDetailLevel.DETAILED
+        )
+
+        assertTrue("3-column poster should detect >= 4 blocks", result.detectedBlocks.size >= 4)
+        assertTrue(
+            "Should detect Headline",
+            result.detectedBlocks.any { it.role == PosterRole.HEADLINE }
+        )
+        assertTrue(
+            "Should detect Visual Hook",
+            result.detectedBlocks.any { it.role == PosterRole.VISUAL_HOOK }
+        )
+    }
+
+    /**
+     * Requirement GA-11:
+     * AnalysisDetailLevel controls layout segmentation granularity (Simple <= Detailed),
+     * and SVG export embeds alignment guides cleanly.
+     */
+    @Test
+    fun GA11_detailLevelChangesGranularityAndExportsGuides() {
+        val w = 180
+        val h = 240
+        val pixels = IntArray(w * h) { 0xFFFFFFFF.toInt() }
+
+        // Alternating 3-row Z-pattern: [Text | Visual], [Visual | Text], [Text | Visual]
+        val rows = listOf(22 to 76, 90 to 144, 158 to 212)
+        rows.forEachIndexed { idx, (y0, y1) ->
+            val leftIsText = idx % 2 == 0
+            val textX = if (leftIsText) (18 until 82) else (98 until 162)
+            val visX = if (leftIsText) (98 until 162) else (18 until 82)
+            for (y in y0 until y1) {
+                for (x in textX) {
+                    val stroke = ((x / 5) + (y / 7)) % 2 == 0
+                    pixels[y * w + x] = if (stroke) 0xFF151515.toInt() else 0xFFFFFFFF.toInt()
+                }
+                for (x in visX) {
+                    val r = (80 + ((x * 2) % 140)).coerceIn(0, 255)
+                    val g = (140 + ((y * 2) % 100)).coerceIn(0, 255)
+                    pixels[y * w + x] = (0xFF shl 24) or (r shl 16) or (g shl 8) or 90
+                }
+            }
+        }
+
+        val simpleRes = GridAnalysisEngine.analyzePixels(
+            origW = 1080,
+            origH = 1440,
+            sampleW = w,
+            sampleH = h,
+            pixels = pixels,
+            detailLevel = AnalysisDetailLevel.SIMPLE
+        )
+        val detailedRes = GridAnalysisEngine.analyzePixels(
+            origW = 1080,
+            origH = 1440,
+            sampleW = w,
+            sampleH = h,
+            pixels = pixels,
+            detailLevel = AnalysisDetailLevel.DETAILED
+        )
+
+        assertTrue("Simple mode respects max 4 blocks", simpleRes.detectedBlocks.size <= 4)
+        assertTrue(
+            "Detailed mode splits >= Simple mode (${detailedRes.detectedBlocks.size} vs ${simpleRes.detectedBlocks.size})",
+            detailedRes.detectedBlocks.size >= simpleRes.detectedBlocks.size
+        )
+        val svgWithGuides = detailedRes.toBlueprintSvg(theme = WireframeTheme.POSTER_PALETTE, includeGuides = true)
+        assertTrue("SVG should contain alignment-guides group", svgWithGuides.contains("id=\"alignment-guides\""))
+        val monoSvg = detailedRes.toBlueprintSvg(theme = WireframeTheme.STUDIO_MONO, includeGuides = false)
+        assertTrue("Studio Mono SVG renders cleanly", monoSvg.contains("#FBF8F3"))
     }
 }

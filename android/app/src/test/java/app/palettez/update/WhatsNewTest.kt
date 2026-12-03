@@ -11,8 +11,8 @@ class WhatsNewTest {
     fun WN1_latestReleaseIsRegistered() {
         val latest = WhatsNewRegistry.getLatestRelease()
         assertNotNull("Latest release note must exist", latest)
-        assertEquals(8, latest.versionCode)
-        assertEquals("2.0.1-beta", latest.versionName)
+        assertEquals(9, latest.versionCode)
+        assertEquals("2.0.2-beta", latest.versionName)
         assertTrue("Headline must not be empty", latest.headline.isNotEmpty())
         assertTrue("Release must contain highlights", latest.items.isNotEmpty())
     }
@@ -27,8 +27,8 @@ class WhatsNewTest {
         assertTrue("Release should highlight improvements", hasImproved)
 
         val titles = latest.items.map { it.title }
-        assertTrue(titles.any { it.contains("Poster Anatomy") })
-        assertTrue(titles.any { it.contains("Wireframe") })
+        assertTrue(titles.any { it.contains("Palettez Schematic") })
+        assertTrue(titles.any { it.contains("Segmentation") })
     }
 
     @Test
@@ -56,5 +56,8 @@ class WhatsNewTest {
 
         val v8 = WhatsNewRegistry.getReleaseForVersion(8)
         assertEquals("2.0.1-beta", v8.versionName)
+
+        val v9 = WhatsNewRegistry.getReleaseForVersion(9)
+        assertEquals("2.0.2-beta", v9.versionName)
     }
 }

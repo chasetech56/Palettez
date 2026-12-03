@@ -2,11 +2,35 @@ package app.palettez.grid
 
 import android.graphics.Bitmap
 import app.palettez.layout.LayoutEngine
+import app.palettez.palette.PaletteExtractor
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
+
+/**
+ * Visual diagram aesthetic theme for Poster Anatomy blueprints & exports.
+ */
+enum class WireframeTheme(val label: String) {
+    POSTER_PALETTE("Poster Palette"),
+    PALETTEZ_BOLD("Palettez Bold"),
+    STUDIO_MONO("Studio Mono"),
+}
+
+/**
+ * Granularity preset for decomposing poster and flyer layouts.
+ */
+enum class AnalysisDetailLevel(
+    val label: String,
+    val maxDepth: Int,
+    val minCutScore: Float,
+    val maxBlocks: Int,
+) {
+    SIMPLE(label = "Simple", maxDepth = 2, minCutScore = 0.21f, maxBlocks = 4),
+    BALANCED(label = "Balanced", maxDepth = 3, minCutScore = 0.145f, maxBlocks = 6),
+    DETAILED(label = "Detailed", maxDepth = 4, minCutScore = 0.115f, maxBlocks = 8),
+}
 
 /**
  * Semantic role assigned to a detected block inside a poster or flyer layout.
@@ -20,49 +44,49 @@ enum class PosterRole(
     LOGO(
         displayLabel = "Logo",
         shortTag = "LOGO",
-        tintHex = "#FCE29C",
+        tintHex = "#A7D86E",
         guidance = "Compact brand anchor placed cleanly in a quiet header or corner."
     ),
     HEADLINE(
         displayLabel = "Headline",
         shortTag = "HEAD",
-        tintHex = "#F9C4C8",
+        tintHex = "#F4C542",
         guidance = "Primary typographic hook built with heavy weight and strong contrast."
     ),
     SUBHEADLINE(
         displayLabel = "Subheadline",
         shortTag = "SUB",
-        tintHex = "#FCD6D2",
+        tintHex = "#F6D0B1",
         guidance = "Supporting callout bridging the main headline and visual subject."
     ),
     VISUAL_HOOK(
         displayLabel = "Visual Hook",
         shortTag = "HOOK",
-        tintHex = "#F7B3BC",
+        tintHex = "#AFCBEA",
         guidance = "Dominant visual focal point drawing first eye contact on the canvas."
     ),
     DESCRIPTION(
         displayLabel = "Description",
         shortTag = "COPY",
-        tintHex = "#E4D7F5",
+        tintHex = "#EFE9DF",
         guidance = "Secondary body copy or supporting details in a calm scannable block."
     ),
     CTA(
         displayLabel = "CTA",
         shortTag = "CTA",
-        tintHex = "#C8E8A5",
+        tintHex = "#E2603F",
         guidance = "Action trigger pill, badge, or QR zone positioned at scan completion."
     ),
     FRAMING(
         displayLabel = "Framing",
         shortTag = "FRAME",
-        tintHex = "#CBE3F7",
+        tintHex = "#6A58CC",
         guidance = "Structural border strip or info band framing the focal centerpiece."
     ),
     FOREGROUND(
         displayLabel = "Foreground",
         shortTag = "FG",
-        tintHex = "#F6D0B1",
+        tintHex = "#4E7A5B",
         guidance = "Layered base visual grounding the lower edge of the composition."
     ),
 }
@@ -92,7 +116,7 @@ data class PosterBlock(
 }
 
 /**
- * Result of on-device layout, grid, and poster-anatomy analysis (GA-1 .. GA-7).
+ * Result of on-device layout, grid, and poster-anatomy analysis (GA-1 .. GA-11).
  */
 data class GridAnalysisResult(
     val estimatedColumns: Int,
@@ -114,6 +138,8 @@ data class GridAnalysisResult(
     val hierarchyFlow: String = "Headline -> Visual Hook -> Description",
     val designNote: String = "",
     val detectedLayoutNode: LayoutEngine.LayoutNode? = null,
+    val dominantColorsHex: List<String> = emptyList(),
+    val detailLevel: AnalysisDetailLevel = AnalysisDetailLevel.BALANCED,
 ) {
     fun toGridSpec(): GridSpec {
         return GridSpec(
@@ -146,35 +172,144 @@ data class GridAnalysisResult(
     }
 
     /**
-     * Exports a clean vector SVG matching the Poster Anatomy wireframe style.
+     * Resolves an original Palettez fill hex + accessible ink hex for any block and theme.
      */
-    fun toBlueprintSvg(useRoleColors: Boolean = false): String {
+    fun resolveBlockColors(
+        block: PosterBlock,
+        index: Int,
+        theme: WireframeTheme,
+    ): Pair<String, String> {
+        val fillHex = when (theme) {
+            WireframeTheme.PALETTEZ_BOLD -> block.role.tintHex
+            WireframeTheme.STUDIO_MONO -> when (block.role) {
+                PosterRole.VISUAL_HOOK -> "#E7E1D6"
+                PosterRole.HEADLINE, PosterRole.CTA -> "#151515"
+                PosterRole.LOGO -> "#EFE9DF"
+                else -> "#FBF8F3"
+            }
+            WireframeTheme.POSTER_PALETTE -> {
+                if (dominantColorsHex.isNotEmpty()) {
+                    val base = dominantColorsHex[(block.role.ordinal + index) % dominantColorsHex.size]
+                    mixHex(base, "#FBF8F3", 0.34f)
+                } else {
+                    block.role.tintHex
+                }
+            }
+        }
+        val textHex = contrastTextHex(fillHex)
+        return fillHex to textHex
+    }
+
+    /**
+     * Exports a clean vector SVG matching Palettez's original rounded-modular anatomy style.
+     */
+    fun toBlueprintSvg(
+        theme: WireframeTheme = WireframeTheme.POSTER_PALETTE,
+        includeGuides: Boolean = true,
+    ): String {
         val w = max(320, imageWidth)
         val h = max(320, imageHeight)
         val strokeW = max(2f, min(w, h) * 0.0045f)
         val sb = StringBuilder()
         sb.append("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n")
         sb.append("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 $w $h\" width=\"$w\" height=\"$h\">\n")
-        sb.append("  <rect x=\"0\" y=\"0\" width=\"$w\" height=\"$h\" fill=\"#FBF8F3\" stroke=\"#151515\" stroke-width=\"${strokeW * 1.4f}\"/>\n")
+        val dotGap = max(18, (min(w, h) * 0.03f).roundToInt())
+        sb.append("  <defs>\n")
+        sb.append("    <pattern id=\"dot-paper\" width=\"$dotGap\" height=\"$dotGap\" patternUnits=\"userSpaceOnUse\">\n")
+        sb.append("      <circle cx=\"${dotGap / 2}\" cy=\"${dotGap / 2}\" r=\"1.4\" fill=\"#D7CFC2\"/>\n")
+        sb.append("    </pattern>\n")
+        sb.append("  </defs>\n")
+        sb.append("  <rect x=\"0\" y=\"0\" width=\"$w\" height=\"$h\" rx=\"18\" fill=\"#FBF8F3\" stroke=\"#151515\" stroke-width=\"${strokeW * 1.4f}\"/>\n")
+        sb.append("  <rect x=\"0\" y=\"0\" width=\"$w\" height=\"$h\" rx=\"18\" fill=\"url(#dot-paper)\"/>\n")
 
-        for (block in detectedBlocks) {
+        if (includeGuides && detectedBlocks.isNotEmpty()) {
+            val minL = detectedBlocks.minOf { it.left } * w
+            val maxR = detectedBlocks.maxOf { it.right } * w
+            val minT = detectedBlocks.minOf { it.top } * h
+            val maxB = detectedBlocks.maxOf { it.bottom } * h
+            val dash = max(4, (strokeW * 3f).roundToInt())
+            sb.append("  <g id=\"alignment-guides\" stroke=\"#151515\" stroke-opacity=\"0.14\" stroke-width=\"${strokeW * 0.45f}\" stroke-dasharray=\"$dash $dash\" fill=\"none\">\n")
+            sb.append("    <line x1=\"${minL.roundToInt()}\" y1=\"0\" x2=\"${minL.roundToInt()}\" y2=\"$h\"/>\n")
+            sb.append("    <line x1=\"${maxR.roundToInt()}\" y1=\"0\" x2=\"${maxR.roundToInt()}\" y2=\"$h\"/>\n")
+            sb.append("    <line x1=\"0\" y1=\"${minT.roundToInt()}\" x2=\"$w\" y2=\"${minT.roundToInt()}\"/>\n")
+            sb.append("    <line x1=\"0\" y1=\"${maxB.roundToInt()}\" x2=\"$w\" y2=\"${maxB.roundToInt()}\"/>\n")
+            sb.append("  </g>\n")
+        }
+
+        detectedBlocks.forEachIndexed { idx, block ->
             val bx = (block.left * w).roundToInt()
             val by = (block.top * h).roundToInt()
-            val bw = max(12, (block.width * w).roundToInt())
-            val bh = max(12, (block.height * h).roundToInt())
-            val fill = if (useRoleColors) block.role.tintHex else "#F9C4C8"
-            val fontSize = max(14, min((min(bw, bh) * 0.28f).roundToInt(), (min(w, h) * 0.048f).roundToInt()))
+            val bw = max(16, (block.width * w).roundToInt())
+            val bh = max(16, (block.height * h).roundToInt())
+            val (fill, textHex) = resolveBlockColors(block, idx, theme)
+            val cornerR = when (block.role) {
+                PosterRole.LOGO, PosterRole.CTA -> bh / 2
+                PosterRole.VISUAL_HOOK -> max(12, (min(bw, bh) * 0.10f).roundToInt())
+                else -> max(8, (min(bw, bh) * 0.08f).roundToInt())
+            }
+            val fontSize = max(14, min((min(bw, bh) * 0.25f).roundToInt(), (min(w, h) * 0.045f).roundToInt()))
             val cx = bx + bw / 2
-            val cy = by + bh / 2 + (fontSize * 0.34f).roundToInt()
+            val isNarrowRail = block.width < 0.26f && block.height > 0.25f && block.displayLabel == "Description"
 
             sb.append("  <g data-role=\"${block.role.name}\">\n")
-            sb.append("    <rect x=\"$bx\" y=\"$by\" width=\"$bw\" height=\"$bh\" rx=\"4\" fill=\"$fill\" stroke=\"#151515\" stroke-width=\"$strokeW\"/>\n")
-            sb.append("    <text x=\"$cx\" y=\"$cy\" text-anchor=\"middle\" font-family=\"sans-serif\" font-weight=\"600\" font-size=\"$fontSize\" fill=\"#151515\">${escapeXml(block.displayLabel)}</text>\n")
+            sb.append("    <rect x=\"$bx\" y=\"$by\" width=\"$bw\" height=\"$bh\" rx=\"$cornerR\" fill=\"$fill\" stroke=\"#151515\" stroke-width=\"$strokeW\"/>\n")
+
+            // Role-distinct schematic motifs inside blocks
+            if (block.role == PosterRole.VISUAL_HOOK) {
+                val pad = max(8, (min(bw, bh) * 0.08f).roundToInt())
+                sb.append("    <g stroke=\"$textHex\" stroke-opacity=\"0.14\" stroke-width=\"${strokeW * 0.6f}\">\n")
+                sb.append("      <line x1=\"${bx + pad}\" y1=\"${by + pad}\" x2=\"${bx + bw - pad}\" y2=\"${by + bh - pad}\"/>\n")
+                sb.append("      <line x1=\"${bx + bw - pad}\" y1=\"${by + pad}\" x2=\"${bx + pad}\" y2=\"${by + bh - pad}\"/>\n")
+                sb.append("    </g>\n")
+            } else if (block.role == PosterRole.DESCRIPTION) {
+                val lineW = (bw * 0.54f).roundToInt()
+                val lx = cx - lineW / 2
+                val ly1 = by + bh - max(12, (bh * 0.22f).roundToInt())
+                val ly2 = ly1 + max(6, (strokeW * 2.5f).roundToInt())
+                sb.append("    <g stroke=\"$textHex\" stroke-opacity=\"0.16\" stroke-width=\"${strokeW * 0.8f}\" stroke-linecap=\"round\">\n")
+                sb.append("      <line x1=\"$lx\" y1=\"$ly1\" x2=\"${lx + lineW}\" y2=\"$ly1\"/>\n")
+                sb.append("      <line x1=\"$lx\" y1=\"$ly2\" x2=\"${lx + (lineW * 0.72f).roundToInt()}\" y2=\"$ly2\"/>\n")
+                sb.append("    </g>\n")
+            }
+
+            if (isNarrowRail) {
+                val lineH = (fontSize * 1.15f).roundToInt()
+                val cyTop = by + bh / 2 - lineH / 2
+                sb.append("    <text x=\"$cx\" y=\"$cyTop\" text-anchor=\"middle\" font-family=\"sans-serif\" font-weight=\"700\" font-size=\"$fontSize\" fill=\"$textHex\">\n")
+                sb.append("      <tspan x=\"$cx\" dy=\"0\">Descrip-</tspan>\n")
+                sb.append("      <tspan x=\"$cx\" dy=\"$lineH\">tion</tspan>\n")
+                sb.append("    </text>\n")
+            } else {
+                val cy = by + bh / 2 + (fontSize * 0.34f).roundToInt()
+                sb.append("    <text x=\"$cx\" y=\"$cy\" text-anchor=\"middle\" font-family=\"sans-serif\" font-weight=\"700\" font-size=\"$fontSize\" fill=\"$textHex\">${escapeXml(block.displayLabel)}</text>\n")
+            }
             sb.append("  </g>\n")
         }
 
         sb.append("</svg>")
         return sb.toString()
+    }
+
+    private fun mixHex(hexA: String, hexB: String, weightB: Float): String {
+        val ca = parseRgbHex(hexA)
+        val cb = parseRgbHex(hexB)
+        val w = weightB.coerceIn(0f, 1f)
+        val r = (ca[0] * (1f - w) + cb[0] * w).roundToInt().coerceIn(0, 255)
+        val g = (ca[1] * (1f - w) + cb[1] * w).roundToInt().coerceIn(0, 255)
+        val b = (ca[2] * (1f - w) + cb[2] * w).roundToInt().coerceIn(0, 255)
+        return String.format("#%02X%02X%02X", r, g, b)
+    }
+
+    private fun contrastTextHex(bgHex: String): String {
+        val c = parseRgbHex(bgHex)
+        val lum = (0.299f * c[0] + 0.587f * c[1] + 0.114f * c[2]) / 255f
+        return if (lum > 0.56f) "#151515" else "#FFFFFF"
+    }
+
+    private fun parseRgbHex(hex: String): IntArray {
+        val clean = hex.removePrefix("#")
+        val value = clean.toLongOrNull(16)?.toInt() ?: 0xEFE9DF
+        return intArrayOf((value shr 16) and 0xFF, (value shr 8) and 0xFF, value and 0xFF)
     }
 
     private fun escapeXml(value: String): String {
@@ -188,9 +323,9 @@ data class GridAnalysisResult(
 
 /**
  * Pure on-device poster/flyer layout & grid reverse-engineering analyzer.
- * Combines Sobel gradient projections, background-subtracted saliency mapping,
- * stroke-regularity vs. photo-richness separation, and recursive XY-cut block
- * hierarchy extraction — completely offline with zero network calls.
+ * Combines Sobel gradient projections, gradient-invariant high-pass contrast,
+ * horizontal scanline stroke periodicity, OKLab palette extraction, and
+ * adaptive XY-cut hierarchy segmentation — completely offline with zero network calls.
  */
 object GridAnalysisEngine {
 
@@ -220,11 +355,16 @@ object GridAnalysisEngine {
         val visualRichness: Float,
         val meanSalience: Float,
         val peakStrokeHeight: Float,
+        val scanlinePeriodicity: Float,
+        val colorDiversity: Float,
         val rowCountEstimate: Int,
         val isSingleColumnBand: Boolean,
     )
 
-    fun analyze(bitmap: Bitmap): GridAnalysisResult {
+    fun analyze(
+        bitmap: Bitmap,
+        detailLevel: AnalysisDetailLevel = AnalysisDetailLevel.BALANCED,
+    ): GridAnalysisResult {
         val origW = bitmap.width
         val origH = bitmap.height
 
@@ -244,7 +384,8 @@ object GridAnalysisEngine {
             origH = origH,
             sampleW = targetW,
             sampleH = targetH,
-            pixels = pixels
+            pixels = pixels,
+            detailLevel = detailLevel,
         )
     }
 
@@ -256,13 +397,14 @@ object GridAnalysisEngine {
         origH: Int,
         sampleW: Int,
         sampleH: Int,
-        pixels: IntArray
+        pixels: IntArray,
+        detailLevel: AnalysisDetailLevel = AnalysisDetailLevel.BALANCED,
     ): GridAnalysisResult {
         val targetW = max(16, sampleW)
         val targetH = max(16, sampleH)
         val pixelCount = targetW * targetH
 
-        // 1. Extract RGB & Grayscale luminance buffers
+        // 1. Extract RGB, Grayscale luminance, Saturation & Quantized Hue Bins
         val rBuf = FloatArray(pixelCount)
         val gBuf = FloatArray(pixelCount)
         val bBuf = FloatArray(pixelCount)
@@ -283,7 +425,10 @@ object GridAnalysisEngine {
             sat[i] = if (mx > 1f) (mx - mn) / mx else 0f
         }
 
-        // 2. Horizontal & Vertical Sobel Edge Gradient Filter
+        // Extract top 5 OKLab poster palette swatches on a fast deterministic stride sample
+        val dominantColorsHex = extractDominantPaletteHex(pixels)
+
+        // 2. Horizontal & Vertical Sobel Edge Gradient + Horizontal Stroke Zero-Crossings
         val gradX = FloatArray(pixelCount)
         val gradY = FloatArray(pixelCount)
         val gradMag = FloatArray(pixelCount)
@@ -353,7 +498,6 @@ object GridAnalysisEngine {
         val normMarginT = (topCut.toFloat() / targetH).coerceIn(0.02f, 0.20f)
         val normMarginB = ((targetH - 1 - bottomCut).toFloat() / targetH).coerceIn(0.02f, 0.20f)
 
-        // Column candidate scoring
         val colCandidates = listOf(1, 2, 3, 4, 6, 8, 12)
         var bestColScore = -1f
         var bestCols = 3
@@ -387,7 +531,6 @@ object GridAnalysisEngine {
 
         val bestGutterFrac = (1f / (bestCols * 8)).coerceIn(0.012f, 0.05f)
 
-        // Row dividers from horizontal projection
         val rowDivs = mutableListOf<Float>()
         val rowWindow = max(4, targetH / 12)
         for (y in (targetH * 0.2f).toInt() until (targetH * 0.8f).toInt() step rowWindow) {
@@ -404,7 +547,7 @@ object GridAnalysisEngine {
             }
         }
 
-        // 4. Spatial Poster Anatomy Extraction (Hierarchical XY-Cut + Semantic Roles)
+        // 4. Spatial Poster Anatomy Extraction
         val anatomy = extractPosterAnatomy(
             w = targetW,
             h = targetH,
@@ -418,6 +561,7 @@ object GridAnalysisEngine {
             normMarginR = normMarginR,
             normMarginT = normMarginT,
             normMarginB = normMarginB,
+            detailLevel = detailLevel,
         )
 
         // 5. Family Classification (LayoutEngine.FAMILIES)
@@ -452,7 +596,7 @@ object GridAnalysisEngine {
         val template = LayoutEngine.TEMPLATES.firstOrNull { it.family == family.key }
             ?: LayoutEngine.TEMPLATES.first()
 
-        val confidence = (75 + (min(20, (bestColScore / (avgGradX + 1f) * 10).toInt()))).coerceIn(72, 96)
+        val confidence = (76 + (min(20, (bestColScore / (avgGradX + 1f) * 10).toInt()))).coerceIn(72, 97)
 
         val columnDividers = List(bestCols - 1) { c ->
             normMarginL + (1f - normMarginL - normMarginR) * (c + 1) / bestCols
@@ -478,7 +622,32 @@ object GridAnalysisEngine {
             hierarchyFlow = anatomy.hierarchyFlow,
             designNote = anatomy.designNote,
             detectedLayoutNode = anatomy.layoutNode,
+            dominantColorsHex = dominantColorsHex,
+            detailLevel = detailLevel,
         )
+    }
+
+    private fun extractDominantPaletteHex(pixels: IntArray): List<String> {
+        if (pixels.isEmpty()) return emptyList()
+        val maxSamples = 1200
+        val step = max(1, pixels.size / maxSamples)
+        val sampled = ArrayList<Int>(min(maxSamples, pixels.size))
+        var i = 0
+        while (i < pixels.size && sampled.size < maxSamples) {
+            val p = pixels[i]
+            if (((p ushr 24) and 0xFF) > 125 || (p ushr 24) == 0) {
+                sampled.add(p and 0xFFFFFF)
+            }
+            i += step
+        }
+        if (sampled.isEmpty()) return emptyList()
+        return try {
+            PaletteExtractor.extract(sampled.toIntArray(), 5)
+                .map { it.hex }
+                .distinct()
+        } catch (_: Exception) {
+            emptyList()
+        }
     }
 
     private data class ExtractedAnatomy(
@@ -502,8 +671,8 @@ object GridAnalysisEngine {
         normMarginR: Float,
         normMarginT: Float,
         normMarginB: Float,
+        detailLevel: AnalysisDetailLevel,
     ): ExtractedAnatomy {
-        // Downsample features onto a crisp analysis map (<= 96 x 128)
         val scale = min(1f, 112f / max(w, h).toFloat())
         val gw = max(24, (w * scale).roundToInt())
         val gh = max(24, (h * scale).roundToInt())
@@ -516,6 +685,7 @@ object GridAnalysisEngine {
         val cellSat = FloatArray(cellCount)
         val cellEdge = FloatArray(cellCount)
         val cellStroke = FloatArray(cellCount)
+        val cellFlips = FloatArray(cellCount) // horizontal polarity transitions per row inside cell
 
         for (gy in 0 until gh) {
             val y0 = (gy * h) / gh
@@ -532,6 +702,7 @@ object GridAnalysisEngine {
                 var minL = 255f
                 var maxL = 0f
                 var cnt = 0
+
                 for (y in y0 until y1) {
                     val rowOff = y * w
                     for (x in x0 until x1) {
@@ -550,20 +721,70 @@ object GridAnalysisEngine {
                         }
                     }
                 }
+
                 val cIdx = gy * gw + gx
                 val inv = 1f / max(1, cnt)
+                val meanL = sl * inv
                 cellR[cIdx] = sr * inv
                 cellG[cIdx] = sg * inv
                 cellB[cIdx] = sb * inv
-                cellLum[cIdx] = sl * inv
+                cellLum[cIdx] = meanL
                 cellSat[cIdx] = ss * inv
                 cellEdge[cIdx] = (se * inv) / 255f
-                // High local lum swing in a tiny cell indicates crisp typographic strokes
                 cellStroke[cIdx] = ((maxL - minL) / 255f) * (0.4f + cellEdge[cIdx].coerceIn(0f, 1.5f))
+
+                // Measure sharp horizontal glyph crossings around cell mean luminance
+                var flips = 0
+                for (y in y0 until y1) {
+                    val rowOff = y * w
+                    var prevSide = 0
+                    for (x in x0 until x1) {
+                        val diff = lum[rowOff + x] - meanL
+                        if (abs(diff) > 22f) {
+                            val side = if (diff > 0f) 1 else -1
+                            if (prevSide != 0 && side != prevSide) flips++
+                            prevSide = side
+                        }
+                    }
+                }
+                cellFlips[cIdx] = (flips.toFloat() / max(1, (x1 - x0) * (y1 - y0))).coerceIn(0f, 1f)
             }
         }
 
-        // Estimate dominant background color along outer border
+        // Smooth 5x5 backdrop luminance & color to stay invariant to smooth gradients and split-tone backdrops
+        val smoothLum = FloatArray(cellCount)
+        val smoothR = FloatArray(cellCount)
+        val smoothG = FloatArray(cellCount)
+        val smoothB = FloatArray(cellCount)
+        for (gy in 0 until gh) {
+            for (gx in 0 until gw) {
+                var sl = 0f
+                var sr = 0f
+                var sg = 0f
+                var sb = 0f
+                var cnt = 0
+                for (dy in -2..2) {
+                    val ny = (gy + dy).coerceIn(0, gh - 1)
+                    for (dx in -2..2) {
+                        val nx = (gx + dx).coerceIn(0, gw - 1)
+                        val ni = ny * gw + nx
+                        sl += cellLum[ni]
+                        sr += cellR[ni]
+                        sg += cellG[ni]
+                        sb += cellB[ni]
+                        cnt++
+                    }
+                }
+                val i = gy * gw + gx
+                val inv = 1f / max(1, cnt)
+                smoothLum[i] = sl * inv
+                smoothR[i] = sr * inv
+                smoothG[i] = sg * inv
+                smoothB[i] = sb * inv
+            }
+        }
+
+        // Estimate dominant outer border background color
         val borderBins = HashMap<Int, Int>()
         fun binColor(r: Float, g: Float, b: Float): Int {
             val rq = (r.toInt() shr 4) and 0xF
@@ -585,7 +806,6 @@ object GridAnalysisEngine {
         val bgG = (((domBin shr 4) and 0xF) * 16 + 8).toFloat()
         val bgB = ((domBin and 0xF) * 16 + 8).toFloat()
 
-        // Row-wise border backdrop (handles vertical gradients / sky backdrops)
         val rowBgR = FloatArray(gh)
         val rowBgG = FloatArray(gh)
         val rowBgB = FloatArray(gh)
@@ -597,7 +817,7 @@ object GridAnalysisEngine {
             rowBgB[gy] = ((cellB[l0] + cellB[r0]) * 0.5f) * 0.55f + bgB * 0.45f
         }
 
-        // Compute normalized Salience, Text signal, and Photo/Visual signal per cell
+        // Compute High-Pass Contrast, Color Richness, Text Signal, Photo Signal & Salience
         val rawSalience = FloatArray(cellCount)
         val textMap = FloatArray(cellCount)
         val photoMap = FloatArray(cellCount)
@@ -609,9 +829,16 @@ object GridAnalysisEngine {
                 val dr = cellR[i] - rowBgR[gy]
                 val dg = cellG[i] - rowBgG[gy]
                 val db = cellB[i] - rowBgB[gy]
-                val colorDist = (sqrt((dr * dr + dg * dg + db * db).toDouble()).toFloat() / 441.67f)
+                val globalDist = (sqrt((dr * dr + dg * dg + db * db).toDouble()).toFloat() / 441.67f)
 
-                // Local 3x3 chromatic variety for illustration/photo richness
+                // Local high-pass delta (completely invariant to slow sky gradients & solid orange/blue panels)
+                val highPass = abs(cellLum[i] - smoothLum[i]) / 255f
+                val localColDev = (
+                    abs(cellR[i] - smoothR[i]) +
+                        abs(cellG[i] - smoothG[i]) +
+                        abs(cellB[i] - smoothB[i])
+                    ) / (3f * 255f)
+
                 var satSum = 0f
                 var hueSpread = 0f
                 var nCnt = 0
@@ -626,18 +853,27 @@ object GridAnalysisEngine {
                     }
                 }
                 val localSpread = (hueSpread / max(1, nCnt)) / 255f
-                val tSig = cellStroke[i] * 0.72f + cellEdge[i] * 0.28f
-                val pSig = colorDist * 0.65f + (satSum / max(1, nCnt)) * 0.45f + localSpread * 0.35f
-                val sal = (colorDist * 0.85f + cellEdge[i] * 0.75f + cellStroke[i] * 0.45f).coerceAtLeast(0f)
+                val tSig = cellStroke[i] * 0.52f + cellEdge[i] * 0.23f + cellFlips[i] * 1.15f + highPass * 0.45f
+                val pSig = (localColDev * 0.70f + (satSum / max(1, nCnt)) * 0.45f + localSpread * 0.55f + globalDist * 0.35f) -
+                    (cellFlips[i] * 0.35f)
+
+                // Weighted salience favors edges + high-pass structure over flat colored backdrop areas
+                val sal = (
+                    highPass * 1.15f +
+                        cellEdge[i] * 0.85f +
+                        cellStroke[i] * 0.55f +
+                        localSpread * 0.45f +
+                        globalDist * 0.32f
+                    ).coerceAtLeast(0f)
 
                 rawSalience[i] = sal
-                textMap[i] = tSig
-                photoMap[i] = pSig
+                textMap[i] = tSig.coerceAtLeast(0f)
+                photoMap[i] = pSig.coerceAtLeast(0f)
                 if (sal > peakSal) peakSal = sal
             }
         }
 
-        // Normalize & 3x3 smooth salience map so letters glue into cohesive words/blocks
+        // Smooth 3x3 salience map so glyphs glue cleanly into coherent blocks
         val salience = FloatArray(cellCount)
         for (gy in 0 until gh) {
             for (gx in 0 until gw) {
@@ -655,9 +891,9 @@ object GridAnalysisEngine {
             }
         }
 
-        // Handle completely flat / uniform canvases cleanly
+        // Handle completely blank / uniform canvases gracefully
         val meanSalience = salience.average().toFloat()
-        if (peakSal < 0.035f || meanSalience < 0.02f) {
+        if (peakSal < 0.032f || meanSalience < 0.018f) {
             val fallbackRects = listOf(
                 RectFNorm(0.08f, 0.08f, 0.92f, 0.25f),
                 RectFNorm(0.08f, 0.28f, 0.92f, 0.76f),
@@ -672,54 +908,52 @@ object GridAnalysisEngine {
                 blocks = fallbackBlocks,
                 patternTitle = "Stacked Poster Hierarchy",
                 hierarchyFlow = "Headline -> Visual Hook -> Description",
-                designNote = "Clean blank canvas defaulted to classic Headline, Visual Hook, and Description tiers.",
+                designNote = "Uniform canvas mapped to classic Headline, Visual Hook, and Description tiers.",
                 layoutNode = buildLayoutNodeFromLeaves(fallbackRects)
             )
         }
 
-        // Compute working content rect respecting poster margins (clean wireframe inset)
         val innerL = normMarginL.coerceIn(0.04f, 0.14f)
         val innerR = (1f - normMarginR.coerceIn(0.04f, 0.14f)).coerceAtLeast(innerL + 0.5f)
         val innerT = normMarginT.coerceIn(0.04f, 0.14f)
         val innerB = (1f - normMarginB.coerceIn(0.04f, 0.14f)).coerceAtLeast(innerT + 0.5f)
-
         val rootRect = RectFNorm(innerL, innerT, innerR, innerB)
 
-        // Recursive XY-Cut decomposition
+        // Recursive XY-Cut respecting detailLevel
         val tree = splitRegionRecursive(
             rect = rootRect,
             depth = 0,
-            maxDepth = 3,
+            detailLevel = detailLevel,
             gw = gw,
             gh = gh,
             salience = salience,
             textMap = textMap,
-            photoMap = photoMap
+            photoMap = photoMap,
         )
 
-        val rawLeaves = collectLeaves(tree).toMutableList()
+        var rawLeaves = collectLeaves(tree).toMutableList()
 
-        // Trim corner/side asymmetric bands (e.g., top-right Logo or bottom-right CTA/Logo)
-        val trimmedLeaves = rawLeaves.map { box ->
-            trimAsymmetricBand(box, gw, gh, salience)
+        // Trim corner bands AND snap loose internal margins so floating blocks hug their true silhouettes
+        val snappedLeaves = rawLeaves.map { box ->
+            val trimmed = trimAsymmetricBand(box, gw, gh, salience)
+            snapBoxToActiveCore(trimmed, gw, gh, salience)
         }
 
-        // Inset adjacent cuts by clean wireframe gutter while preserving bounds
-        val gutterNorm = 0.014f
-        val spacedLeaves = trimmedLeaves.map { box ->
-            val l = (box.left + gutterNorm * 0.5f).coerceIn(innerL, innerR - 0.10f)
-            val r = (box.right - gutterNorm * 0.5f).coerceIn(l + 0.09f, innerR)
-            val t = (box.top + gutterNorm * 0.5f).coerceIn(innerT, innerB - 0.06f)
-            val b = (box.bottom - gutterNorm * 0.5f).coerceIn(t + 0.06f, innerB)
+        // Enforce minimum readable block width (prevents tiny slivers like "Visu-al")
+        val gutterNorm = 0.015f
+        val spacedLeaves = snappedLeaves.map { box ->
+            val l = (box.left + gutterNorm * 0.5f).coerceIn(innerL, innerR - 0.16f)
+            val r = (box.right - gutterNorm * 0.5f).coerceIn(l + 0.15f, innerR)
+            val t = (box.top + gutterNorm * 0.5f).coerceIn(innerT, innerB - 0.07f)
+            val b = (box.bottom - gutterNorm * 0.5f).coerceIn(t + 0.065f, innerB)
             RectFNorm(l, t, r, b)
-        }
+        }.take(detailLevel.maxBlocks)
 
-        // Extract per-block pixel statistics
+        // Extract rich per-block pixel & scanline periodicity statistics
         val featureList = spacedLeaves.map { box ->
-            computeBlockFeatures(box, spacedLeaves, gw, gh, salience, textMap, photoMap)
+            computeBlockFeatures(box, spacedLeaves, gw, gh, salience, textMap, photoMap, cellR, cellG, cellB)
         }
 
-        // Global semantic role assignment
         val assignedBlocks = assignPosterRoles(featureList)
         val orderedBlocks = sortReadingOrder(assignedBlocks)
 
@@ -744,14 +978,17 @@ object GridAnalysisEngine {
     private fun splitRegionRecursive(
         rect: RectFNorm,
         depth: Int,
-        maxDepth: Int,
+        detailLevel: AnalysisDetailLevel,
         gw: Int,
         gh: Int,
         salience: FloatArray,
         textMap: FloatArray,
         photoMap: FloatArray,
     ): AnatomyTree {
-        if (depth >= maxDepth || rect.width < 0.24f && rect.height < 0.18f || rect.area < 0.09f) {
+        if (depth >= detailLevel.maxDepth ||
+            (rect.width < 0.22f && rect.height < 0.17f) ||
+            rect.area < 0.055f
+        ) {
             return AnatomyTree.Leaf(rect)
         }
 
@@ -763,7 +1000,6 @@ object GridAnalysisEngine {
         val spanW = gx1 - gx0
         val spanH = gy1 - gy0
 
-        // Row profile & feature transition profile
         val rowSal = FloatArray(spanH)
         val rowText = FloatArray(spanH)
         val rowPhoto = FloatArray(spanH)
@@ -784,7 +1020,6 @@ object GridAnalysisEngine {
             rowPhoto[dy] = pSum * inv
         }
 
-        // Col profile & feature transition profile
         val colSal = FloatArray(spanW)
         val colText = FloatArray(spanW)
         val colPhoto = FloatArray(spanW)
@@ -805,21 +1040,25 @@ object GridAnalysisEngine {
             colPhoto[dx] = pSum * inv
         }
 
-        // Find best horizontal cut (rows) and best vertical cut (columns)
-        val bestH = if (rect.height >= 0.22f && spanH >= 12) {
-            findBestCut(rowSal, rowText, rowPhoto, minPartFrac = if (depth == 0) 0.11f else 0.18f)
+        val minCut = detailLevel.minCutScore
+
+        val bestH = if (rect.height >= 0.20f && spanH >= 10) {
+            findBestCut(rowSal, rowText, rowPhoto, minPartFrac = if (depth == 0) 0.10f else 0.17f, minScore = minCut)
         } else null
 
-        val bestV = if (rect.width >= 0.38f && spanW >= 12) {
-            findBestCut(colSal, colText, colPhoto, minPartFrac = 0.20f)
+        val bestV = if (rect.width >= 0.42f && spanW >= 12) {
+            val minVFrac = max(0.24f, 0.17f / rect.width)
+            if (minVFrac < 0.45f) {
+                findBestCut(colSal, colText, colPhoto, minPartFrac = minVFrac, minScore = minCut)
+            } else null
         } else null
 
-        // Check if 3-column symmetric flanking exists inside middle tall regions (like Deskripsi | Hook | Deskripsi)
-        val threeColSplit = if (depth >= 1 && rect.width >= 0.65f && rect.height >= 0.30f && spanW >= 24) {
+        // Check for 3-column symmetric flanking ([Description | Visual Hook | Description])
+        val threeColSplit = if (rect.width >= 0.72f && rect.height >= 0.28f && spanW >= 24) {
             findThreeWayCut(colSal)
         } else null
 
-        if (threeColSplit != null && (bestH == null || threeColSplit.score > bestH.score * 0.92f)) {
+        if (threeColSplit != null && (bestH == null || threeColSplit.score > bestH.score * 0.90f)) {
             val xA = rect.left + rect.width * threeColSplit.frac1
             val xB = rect.left + rect.width * threeColSplit.frac2
             val boxes = listOf(
@@ -829,7 +1068,7 @@ object GridAnalysisEngine {
             )
             val ratios = boxes.map { it.width.toDouble() }
             val children = boxes.map { b ->
-                splitRegionRecursive(b, depth + 1, maxDepth, gw, gh, salience, textMap, photoMap)
+                splitRegionRecursive(b, depth + 1, detailLevel, gw, gh, salience, textMap, photoMap)
             }
             return AnatomyTree.Split("v", ratios, children)
         }
@@ -839,8 +1078,7 @@ object GridAnalysisEngine {
             bestH != null && bestV == null -> true
             bestH == null && bestV != null -> false
             else -> {
-                // Slightly prefer horizontal top/bottom tier splits at root unless vertical split is clearly stronger
-                val hBoost = if (depth == 0) 1.15f else 1.0f
+                val hBoost = if (depth == 0) 1.12f else 1.0f
                 bestH!!.score * hBoost >= bestV!!.score
             }
         }
@@ -849,28 +1087,24 @@ object GridAnalysisEngine {
             val yCut = rect.top + rect.height * bestH.frac
             val topBox = RectFNorm(rect.left, rect.top, rect.right, yCut)
             val bottomBox = RectFNorm(rect.left, yCut, rect.right, rect.bottom)
-            val r1 = topBox.height.toDouble()
-            val r2 = bottomBox.height.toDouble()
             return AnatomyTree.Split(
                 direction = "h",
-                ratios = listOf(r1, r2),
+                ratios = listOf(topBox.height.toDouble(), bottomBox.height.toDouble()),
                 children = listOf(
-                    splitRegionRecursive(topBox, depth + 1, maxDepth, gw, gh, salience, textMap, photoMap),
-                    splitRegionRecursive(bottomBox, depth + 1, maxDepth, gw, gh, salience, textMap, photoMap),
+                    splitRegionRecursive(topBox, depth + 1, detailLevel, gw, gh, salience, textMap, photoMap),
+                    splitRegionRecursive(bottomBox, depth + 1, detailLevel, gw, gh, salience, textMap, photoMap),
                 )
             )
         } else if (bestV != null) {
             val xCut = rect.left + rect.width * bestV.frac
             val leftBox = RectFNorm(rect.left, rect.top, xCut, rect.bottom)
             val rightBox = RectFNorm(xCut, rect.top, rect.right, rect.bottom)
-            val r1 = leftBox.width.toDouble()
-            val r2 = rightBox.width.toDouble()
             return AnatomyTree.Split(
                 direction = "v",
-                ratios = listOf(r1, r2),
+                ratios = listOf(leftBox.width.toDouble(), rightBox.width.toDouble()),
                 children = listOf(
-                    splitRegionRecursive(leftBox, depth + 1, maxDepth, gw, gh, salience, textMap, photoMap),
-                    splitRegionRecursive(rightBox, depth + 1, maxDepth, gw, gh, salience, textMap, photoMap),
+                    splitRegionRecursive(leftBox, depth + 1, detailLevel, gw, gh, salience, textMap, photoMap),
+                    splitRegionRecursive(rightBox, depth + 1, detailLevel, gw, gh, salience, textMap, photoMap),
                 )
             )
         }
@@ -886,6 +1120,7 @@ object GridAnalysisEngine {
         textProfile: FloatArray,
         photoProfile: FloatArray,
         minPartFrac: Float,
+        minScore: Float,
     ): CutCandidate? {
         val n = salProfile.size
         if (n < 10) return null
@@ -894,7 +1129,6 @@ object GridAnalysisEngine {
         val maxIdx = min(n - 3, (n * (1f - minPartFrac)).roundToInt())
         if (minIdx >= maxIdx) return null
 
-        // Prefix sums for fast segment comparisons
         val prefSal = FloatArray(n + 1)
         val prefText = FloatArray(n + 1)
         val prefPhoto = FloatArray(n + 1)
@@ -904,23 +1138,21 @@ object GridAnalysisEngine {
             prefPhoto[i + 1] = prefPhoto[i] + photoProfile[i]
         }
 
-        var bestScore = 0.16f // minimum bar so homogeneous regions stay intact
+        var bestScore = minScore
         var bestIdx = -1
 
         for (i in minIdx..maxIdx) {
             val meanA = prefSal[i] / max(1, i)
             val meanB = (prefSal[n] - prefSal[i]) / max(1, n - i)
             val weakerPeak = min(meanA, meanB)
-            if (weakerPeak < 0.08f) continue
+            if (weakerPeak < 0.065f) continue
 
-            // Valley depth around cut point (3-sample min)
             val valley = min(
                 salProfile[i],
                 min(salProfile[(i - 1).coerceAtLeast(0)], salProfile[(i + 1).coerceAtMost(n - 1)])
             )
             val valleyContrast = ((weakerPeak - valley) / (weakerPeak + 0.01f)).coerceIn(0f, 1f)
 
-            // Feature modality contrast (e.g., Text band vs Visual Hook even over solid background)
             val tA = prefText[i] / max(1, i)
             val tB = (prefText[n] - prefText[i]) / max(1, n - i)
             val pA = prefPhoto[i] / max(1, i)
@@ -929,11 +1161,9 @@ object GridAnalysisEngine {
             val ratioA = tA / (tA + pA + 0.01f)
             val ratioB = tB / (tB + pB + 0.01f)
             val roleContrast = abs(ratioA - ratioB)
-
-            // Also favor intensity jump between halves
             val salContrast = abs(meanA - meanB) / (max(meanA, meanB) + 0.01f)
 
-            val combined = valleyContrast * 0.62f + roleContrast * 0.55f + salContrast * 0.20f
+            val combined = valleyContrast * 0.60f + roleContrast * 0.58f + salContrast * 0.22f
             if (combined > bestScore) {
                 bestScore = combined
                 bestIdx = i
@@ -945,12 +1175,12 @@ object GridAnalysisEngine {
 
     private fun findThreeWayCut(profile: FloatArray): ThreeCutCandidate? {
         val n = profile.size
-        if (n < 24) return null
+        if (n < 22) return null
 
-        val c1Lo = (n * 0.18f).roundToInt()
-        val c1Hi = (n * 0.36f).roundToInt()
-        val c2Lo = (n * 0.64f).roundToInt()
-        val c2Hi = (n * 0.82f).roundToInt()
+        val c1Lo = (n * 0.16f).roundToInt()
+        val c1Hi = (n * 0.38f).roundToInt()
+        val c2Lo = (n * 0.62f).roundToInt()
+        val c2Hi = (n * 0.84f).roundToInt()
 
         var min1 = Float.MAX_VALUE
         var idx1 = -1
@@ -976,11 +1206,11 @@ object GridAnalysisEngine {
         val avgMid = profile.slice(idx1 until idx2).average().toFloat()
         val avgRight = profile.slice(idx2 until n).average().toFloat()
         val minBand = min(avgLeft, min(avgMid, avgRight))
-        if (minBand < 0.10f) return null
+        if (minBand < 0.08f) return null
 
         val valleyAvg = (min1 + min2) * 0.5f
         val score = ((minBand - valleyAvg) / (minBand + 0.01f)).coerceIn(0f, 1f)
-        return if (score > 0.24f) {
+        return if (score > 0.22f) {
             ThreeCutCandidate(idx1.toFloat() / n, idx2.toFloat() / n, score)
         } else null
     }
@@ -991,8 +1221,7 @@ object GridAnalysisEngine {
         gh: Int,
         salience: FloatArray,
     ): RectFNorm {
-        // Apply corner alignment only on compact top/bottom bands that are heavily one-sided
-        if (box.height > 0.22f || box.width < 0.60f) return box
+        if (box.height > 0.22f || box.width < 0.58f) return box
         if (box.top > 0.22f && box.bottom < 0.78f) return box
 
         val gx0 = (box.left * gw).toInt().coerceIn(0, gw - 1)
@@ -1013,7 +1242,7 @@ object GridAnalysisEngine {
         }
         if (maxE <= 0.05f) return box
 
-        val activeThresh = maxE * 0.30f
+        val activeThresh = maxE * 0.28f
         var firstActive = 0
         while (firstActive < spanW && colEnergy[firstActive] < activeThresh) firstActive++
         var lastActive = spanW - 1
@@ -1026,20 +1255,86 @@ object GridAnalysisEngine {
         val rightGap = (spanW - 1 - lastActive).toFloat() / spanW
 
         return when {
-            // Concentrated on right side (e.g., Top-Right Logo or Bottom-Right CTA/Logo)
-            leftGap > 0.36f && rightGap < 0.20f -> {
+            leftGap > 0.35f && rightGap < 0.22f -> {
                 val newLeft = (box.left + box.width * (firstActive.toFloat() / spanW - 0.05f))
-                    .coerceIn(box.left + box.width * 0.32f, box.right - 0.22f)
+                    .coerceIn(box.left + box.width * 0.30f, box.right - 0.22f)
                 box.copy(left = newLeft)
             }
-            // Concentrated on left side
-            rightGap > 0.36f && leftGap < 0.20f -> {
+            rightGap > 0.35f && leftGap < 0.22f -> {
                 val newRight = (box.left + box.width * (lastActive.toFloat() / spanW + 0.05f))
-                    .coerceIn(box.left + 0.22f, box.right - box.width * 0.32f)
+                    .coerceIn(box.left + 0.22f, box.right - box.width * 0.30f)
                 box.copy(right = newRight)
             }
             else -> box
         }
+    }
+
+    /**
+     * Gently tightens any side of a leaf box that contains broad empty padding (>26%)
+     * so floating subjects, logos, and buttons match their real visual footprint.
+     */
+    private fun snapBoxToActiveCore(
+        box: RectFNorm,
+        gw: Int,
+        gh: Int,
+        salience: FloatArray,
+    ): RectFNorm {
+        val gx0 = (box.left * gw).toInt().coerceIn(0, gw - 1)
+        val gx1 = (box.right * gw).toInt().coerceIn(gx0 + 1, gw)
+        val gy0 = (box.top * gh).toInt().coerceIn(0, gh - 1)
+        val gy1 = (box.bottom * gh).toInt().coerceIn(gy0 + 1, gh)
+
+        val sw = gx1 - gx0
+        val sh = gy1 - gy0
+        if (sw < 6 || sh < 6) return box
+
+        val rowE = FloatArray(sh)
+        var maxRow = 0f
+        for (dy in 0 until sh) {
+            var s = 0f
+            val rowOff = (gy0 + dy) * gw
+            for (gx in gx0 until gx1) s += salience[rowOff + gx]
+            rowE[dy] = s / sw
+            if (rowE[dy] > maxRow) maxRow = rowE[dy]
+        }
+
+        val colE = FloatArray(sw)
+        var maxCol = 0f
+        for (dx in 0 until sw) {
+            var s = 0f
+            val gx = gx0 + dx
+            for (gy in gy0 until gy1) s += salience[gy * gw + gx]
+            colE[dx] = s / sh
+            if (colE[dx] > maxCol) maxCol = colE[dx]
+        }
+
+        if (maxRow < 0.08f || maxCol < 0.08f) return box
+
+        val rt = maxRow * 0.22f
+        val ct = maxCol * 0.22f
+        var topTrim = 0
+        while (topTrim < sh / 3 && rowE[topTrim] < rt) topTrim++
+        var botTrim = sh - 1
+        while (botTrim > sh * 2 / 3 && rowE[botTrim] < rt) botTrim--
+        var leftTrim = 0
+        while (leftTrim < sw / 3 && colE[leftTrim] < ct) leftTrim++
+        var rightTrim = sw - 1
+        while (rightTrim > sw * 2 / 3 && colE[rightTrim] < ct) rightTrim--
+
+        val newL = if (leftTrim.toFloat() / sw > 0.14f) {
+            (box.left + box.width * (leftTrim.toFloat() / sw * 0.72f)).coerceAtMost(box.right - 0.14f)
+        } else box.left
+        val newR = if ((sw - 1 - rightTrim).toFloat() / sw > 0.14f) {
+            (box.right - box.width * ((sw - 1 - rightTrim).toFloat() / sw * 0.72f)).coerceAtLeast(newL + 0.14f)
+        } else box.right
+        val newT = if (topTrim.toFloat() / sh > 0.16f) {
+            (box.top + box.height * (topTrim.toFloat() / sh * 0.72f)).coerceAtMost(box.bottom - 0.09f)
+        } else box.top
+        val newB = if ((sh - 1 - botTrim).toFloat() / sh > 0.16f) {
+            (box.bottom - box.height * ((sh - 1 - botTrim).toFloat() / sh * 0.72f)).coerceAtLeast(newT + 0.09f)
+        } else box.bottom
+
+        return RectFNorm(newL, newT, newR, newB)
     }
 
     private fun computeBlockFeatures(
@@ -1050,6 +1345,9 @@ object GridAnalysisEngine {
         salience: FloatArray,
         textMap: FloatArray,
         photoMap: FloatArray,
+        cellR: FloatArray,
+        cellG: FloatArray,
+        cellB: FloatArray,
     ): BlockFeatures {
         val gx0 = (box.left * gw).toInt().coerceIn(0, gw - 1)
         val gx1 = (box.right * gw).toInt().coerceIn(gx0 + 1, gw)
@@ -1060,6 +1358,7 @@ object GridAnalysisEngine {
         var sumT = 0f
         var sumP = 0f
         var count = 0
+        val distinctBins = HashSet<Int>()
 
         val rowText = FloatArray(max(1, gy1 - gy0))
         for (dy in 0 until max(1, gy1 - gy0)) {
@@ -1071,6 +1370,10 @@ object GridAnalysisEngine {
                 sumT += textMap[idx]
                 sumP += photoMap[idx]
                 rt += textMap[idx]
+                val rq = (cellR[idx].toInt() shr 5) and 0x7
+                val gq = (cellG[idx].toInt() shr 5) and 0x7
+                val bq = (cellB[idx].toInt() shr 5) and 0x7
+                distinctBins.add((rq shl 6) or (gq shl 3) or bq)
                 count++
             }
             rowText[dy] = rt / max(1, gx1 - gx0)
@@ -1080,18 +1383,22 @@ object GridAnalysisEngine {
         val avgT = (sumT / max(1, count)).coerceIn(0f, 1.5f)
         val avgP = (sumP / max(1, count)).coerceIn(0f, 1.5f)
 
-        // Normalize textDensity and visualRichness relative to block energy
-        val totalModality = avgT + avgP + 0.001f
-        val textDensity = (avgT / totalModality).coerceIn(0f, 1f)
-        val visualRichness = (avgP / totalModality).coerceIn(0f, 1f)
+        val colorDiversity = (distinctBins.size.toFloat() / 24f).coerceIn(0f, 1f)
 
-        // Estimate text row bands inside block to distinguish big Headline strokes vs thin multi-line Description
+        // Inter-line rhythm periodicity separates multi-line typography from solid pictorial areas
         val meanRowT = rowText.average().toFloat()
         var activeRows = 0
         var runLengths = 0
         var currentRun = 0
+        var rowSwitches = 0
+        var prevActive = false
         for (rv in rowText) {
-            if (rv > meanRowT * 1.05f && rv > 0.08f) {
+            val act = rv > meanRowT * 1.04f && rv > 0.08f
+            if (act != prevActive) {
+                rowSwitches++
+                prevActive = act
+            }
+            if (act) {
                 currentRun++
             } else if (currentRun > 0) {
                 activeRows++
@@ -1103,7 +1410,15 @@ object GridAnalysisEngine {
             activeRows++
             runLengths += currentRun
         }
+        val scanlinePeriodicity = (rowSwitches.toFloat() / max(2f, rowText.size * 0.45f)).coerceIn(0f, 1f)
         val avgStrokeHeight = if (activeRows > 0) (runLengths.toFloat() / activeRows) / gh else 0f
+
+        val adjustedT = avgT * (0.75f + 0.45f * scanlinePeriodicity)
+        val adjustedP = avgP * (0.70f + 0.50f * colorDiversity)
+        val totalModality = adjustedT + adjustedP + 0.001f
+
+        val textDensity = (adjustedT / totalModality).coerceIn(0f, 1f)
+        val visualRichness = (adjustedP / totalModality).coerceIn(0f, 1f)
 
         val overlapsY = allBoxes.count { other ->
             other !== box && min(other.bottom, box.bottom) - max(other.top, box.top) > min(other.height, box.height) * 0.45f
@@ -1115,8 +1430,10 @@ object GridAnalysisEngine {
             visualRichness = visualRichness,
             meanSalience = avgS,
             peakStrokeHeight = avgStrokeHeight,
+            scanlinePeriodicity = scanlinePeriodicity,
+            colorDiversity = colorDiversity,
             rowCountEstimate = activeRows,
-            isSingleColumnBand = overlapsY == 0
+            isSingleColumnBand = overlapsY == 0,
         )
     }
 
@@ -1126,15 +1443,15 @@ object GridAnalysisEngine {
         val roles = Array<PosterRole?>(features.size) { null }
         val customLabels = Array<String?>(features.size) { null }
 
-        // 1. Visual Hook: highest visual centerpiece (large area + high visual richness + central presence)
+        // 1. Visual Hook: highest visual centerpiece (large area + visual richness + chromatic variety + center focus)
         var bestHookIdx = -1
         var bestHookScore = -1f
         features.forEachIndexed { i, f ->
             val centrality = 1f - abs(f.rect.top + f.rect.height * 0.5f - 0.50f)
             val areaFactor = f.rect.area
-            // Wide shallow top strip is unlikely to be primary Visual Hook unless nothing bigger exists
-            val aspectPenalty = if (f.rect.height < 0.17f && f.rect.width > 0.6f) 0.35f else 1f
-            val score = areaFactor * (0.45f + f.visualRichness) * (0.65f + 0.5f * centrality) * aspectPenalty
+            val aspectPenalty = if (f.rect.height < 0.17f && f.rect.width > 0.6f) 0.32f else 1f
+            val score = areaFactor * (0.40f + f.visualRichness + 0.25f * f.colorDiversity) *
+                (0.65f + 0.5f * centrality) * aspectPenalty
             if (score > bestHookScore) {
                 bestHookScore = score
                 bestHookIdx = i
@@ -1144,24 +1461,23 @@ object GridAnalysisEngine {
             roles[bestHookIdx] = PosterRole.VISUAL_HOOK
         }
 
-        // Check for alternating split pattern (e.g. multiple rows with [Left | Right] pairs like Reduce/Reuse/Recycle)
-        val pairedRowCount = features.count { !it.isSingleColumnBand && it.rect.height in 0.14f..0.34f }
+        val pairedRowCount = features.count { !it.isSingleColumnBand && it.rect.height in 0.13f..0.34f }
         val isAlternatingGrid = pairedRowCount >= 4 && features.size >= 5
 
-        // 2. Headline: highest typographic prominence among remaining blocks
+        // 2. Headline: strongest typographic prominence + stroke scale
         var bestHeadlineIdx = -1
         var bestHeadlineScore = -1f
         features.forEachIndexed { i, f ->
             if (roles[i] != null) return@forEachIndexed
             val cy = (f.rect.top + f.rect.bottom) * 0.5f
-            val widthBonus = if (f.rect.width > 0.55f) 1.35f else 0.85f
+            val widthBonus = if (f.rect.width > 0.52f) 1.38f else 0.85f
             val posBonus = when {
-                cy < 0.38f -> 1.35f
-                cy > 0.62f && f.rect.width > 0.50f -> 1.10f
+                cy < 0.40f -> 1.38f
+                cy > 0.60f && f.rect.width > 0.48f -> 1.12f
                 else -> 0.80f
             }
-            val score = (f.textDensity * 0.7f + f.peakStrokeHeight * 4.5f) *
-                widthBonus * posBonus * (0.35f + min(0.25f, f.rect.area))
+            val score = (f.textDensity * 0.68f + f.peakStrokeHeight * 4.5f + f.scanlinePeriodicity * 0.25f) *
+                widthBonus * posBonus * (0.35f + min(0.28f, f.rect.area))
             if (score > bestHeadlineScore) {
                 bestHeadlineScore = score
                 bestHeadlineIdx = i
@@ -1171,12 +1487,12 @@ object GridAnalysisEngine {
             roles[bestHeadlineIdx] = PosterRole.HEADLINE
         }
 
-        // In alternating zig-zag grids, label paired visual/text blocks clearly
+        // Handle Z-pattern alternating splits (e.g., Headline | Visual / Visual | Headline)
         if (isAlternatingGrid) {
             features.forEachIndexed { i, f ->
                 if (roles[i] != null) return@forEachIndexed
-                if (!f.isSingleColumnBand && f.rect.height in 0.14f..0.34f) {
-                    if (f.visualRichness >= f.textDensity) {
+                if (!f.isSingleColumnBand && f.rect.height in 0.13f..0.34f) {
+                    if (f.visualRichness + f.colorDiversity * 0.25f >= f.textDensity) {
                         roles[i] = PosterRole.VISUAL_HOOK
                         customLabels[i] = "Visual"
                     } else {
@@ -1186,12 +1502,12 @@ object GridAnalysisEngine {
             }
         }
 
-        // 3. Logo: small corner/top/bottom badge block
+        // 3. Logo: small corner/header badge
         features.forEachIndexed { i, f ->
             if (roles[i] != null) return@forEachIndexed
             val cy = (f.rect.top + f.rect.bottom) * 0.5f
-            val isSmallTopCorner = cy < 0.20f && f.rect.area < 0.14f && (f.rect.width < 0.58f || f.rect.height < 0.12f)
-            val isSmallBottomRightCorner = cy > 0.80f && f.rect.area < 0.10f && f.rect.left > 0.45f
+            val isSmallTopCorner = cy < 0.21f && f.rect.area < 0.14f && (f.rect.width < 0.58f || f.rect.height < 0.12f)
+            val isSmallBottomRightCorner = cy > 0.79f && f.rect.area < 0.10f && f.rect.left > 0.42f
             if (isSmallTopCorner) {
                 roles[i] = PosterRole.LOGO
             } else if (isSmallBottomRightCorner && roles.none { it == PosterRole.LOGO }) {
@@ -1199,32 +1515,36 @@ object GridAnalysisEngine {
             }
         }
 
-        // 4. CTA: small compact badge/action area at lower edge
+        // 4. CTA: compact badge / QR / button zone at lower region
         features.forEachIndexed { i, f ->
             if (roles[i] != null) return@forEachIndexed
             val cy = (f.rect.top + f.rect.bottom) * 0.5f
-            if (cy > 0.72f && f.rect.area < 0.12f && f.rect.width < 0.65f) {
+            if (cy > 0.70f && f.rect.area < 0.12f && f.rect.width < 0.65f) {
                 roles[i] = PosterRole.CTA
             }
         }
 
-        // 5. Remaining blocks: side rails -> Description, sub-bands under headline -> Subheadline, footer visual -> Foreground/Framing
-        val headlineBottom = features.getOrNull(bestHeadlineIdx)?.rect?.bottom ?: 0.30f
+        // 5. Subheadline, Side-Rail Description, Foreground, Framing
+        val headlineFeature = features.getOrNull(bestHeadlineIdx)
+        val headlineBottom = headlineFeature?.rect?.bottom ?: 0.30f
+        val headlineStroke = headlineFeature?.peakStrokeHeight ?: 0.05f
+
         features.forEachIndexed { i, f ->
             if (roles[i] != null) return@forEachIndexed
             val cy = (f.rect.top + f.rect.bottom) * 0.5f
             val isSideRail = !f.isSingleColumnBand && f.rect.width < 0.44f && f.rect.height > 0.18f
-            val isBelowHeadlineBand = f.rect.top >= headlineBottom - 0.03f &&
+            val isBelowHeadlineBand = f.rect.top >= headlineBottom - 0.04f &&
                 f.rect.top < 0.48f &&
                 f.rect.height < 0.14f &&
-                f.rect.width > 0.48f &&
+                f.rect.width > 0.45f &&
+                f.peakStrokeHeight <= headlineStroke * 0.90f &&
                 roles.none { it == PosterRole.SUBHEADLINE }
 
             roles[i] = when {
                 isSideRail -> PosterRole.DESCRIPTION
                 isBelowHeadlineBand -> PosterRole.SUBHEADLINE
-                cy > 0.78f && f.visualRichness > 0.52f && f.rect.width > 0.68f -> PosterRole.FOREGROUND
-                cy > 0.82f && f.rect.width > 0.70f && roles.any { it == PosterRole.DESCRIPTION } -> PosterRole.FRAMING
+                cy > 0.78f && f.visualRichness > 0.52f && f.rect.width > 0.66f -> PosterRole.FOREGROUND
+                cy > 0.80f && f.rect.width > 0.68f && roles.any { it == PosterRole.DESCRIPTION } -> PosterRole.FRAMING
                 else -> PosterRole.DESCRIPTION
             }
         }
@@ -1256,7 +1576,7 @@ object GridAnalysisEngine {
 
     private fun classifyCompositionPattern(blocks: List<PosterBlock>): String {
         val hasSideRail = blocks.any { it.width < 0.42f && it.height > 0.25f }
-        val twoSideRails = blocks.count { it.width < 0.35f && it.height > 0.25f } >= 2
+        val twoSideRails = blocks.count { it.width < 0.36f && it.height > 0.24f } >= 2
         val zigZagCount = blocks.count { it.displayLabel == "Visual" }
         val head = blocks.firstOrNull { it.role == PosterRole.HEADLINE }
         val hook = blocks.firstOrNull { it.role == PosterRole.VISUAL_HOOK }
