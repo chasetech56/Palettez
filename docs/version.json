@@ -1,14 +1,14 @@
 {
-  "versionCode": 7,
-  "versionName": "2.0.0-beta",
-  "downloadUrl": "https://chasetech56.github.io/Palettez/releases/palettez-v2.0.0-beta.apk",
+  "versionCode": 8,
+  "versionName": "2.0.1-beta",
+  "downloadUrl": "https://chasetech56.github.io/Palettez/releases/palettez-v2.0.1-beta.apk",
   "homepageUrl": "https://chasetech56.github.io/Palettez/",
-  "sha256": "f88d1d040a01e1710bd6f25e4a5b74f3d037b685c31c994357ed35a2f486eedc",
+  "sha256": "dae5cf268b6843828e459cef6bbc8479151326a71cb4038058d5d2e21c891648",
   "releaseNotes": [
-    "Two build options live on the homepage: Download Most Stable (v1.2.3) or try 2.0 Beta (v2.0.0-beta)",
-    "Color Palette of the Day & 30 Presets: Daily curated color spotlights with per-swatch specs and 60-30-10 ratios",
-    "Font of the Day Spotlight: Daily typography dossiers (starting with Inter) covering history, use cases & pairings",
-    "Multi-Source Typography: Google Fonts, Fontshare (100), Fontsource Open (119+), Indie Foundries (21) & Local Import"
+    "Two build options live on the homepage: Download Most Stable (v1.2.3) or Beta v2.0.1 (v2.0.1-beta)",
+    "Poster Anatomy Wireframes: Side-by-side Split visual breakdown with Headline, Visual Hook, Logo, CTA & Copy blocks",
+    "1-Tap Block Relabeling + Export 1600px Breakdown Slide PNG, Blueprint SVG & Editable Panel Layouts",
+    "Includes all 2.0 features: Palette of the Day (30 presets), Font of the Day, Fontshare, Fontsource & Local Fonts"
   ],
   "stable": {
     "versionCode": 6,
@@ -24,16 +24,16 @@
     ]
   },
   "beta": {
-    "versionCode": 7,
-    "versionName": "2.0.0-beta",
-    "downloadUrl": "https://chasetech56.github.io/Palettez/releases/palettez-v2.0.0-beta.apk",
+    "versionCode": 8,
+    "versionName": "2.0.1-beta",
+    "downloadUrl": "https://chasetech56.github.io/Palettez/releases/palettez-v2.0.1-beta.apk",
     "homepageUrl": "https://chasetech56.github.io/Palettez/",
-    "sha256": "f88d1d040a01e1710bd6f25e4a5b74f3d037b685c31c994357ed35a2f486eedc",
+    "sha256": "dae5cf268b6843828e459cef6bbc8479151326a71cb4038058d5d2e21c891648",
     "releaseNotes": [
-      "Color Palette of the Day & 30 Presets: Doubled preset library across 6 moods + daily color specs & 60-30-10 efficiency rules",
-      "Font of the Day Spotlight: Daily typography dossiers (starting with Inter) with history, use cases & live pairings",
-      "Fontshare & Fontsource Open Catalogs: 100 Fontshare + 119+ OSS families alongside Google Fonts & 21 Indie Foundry fonts",
-      "Local Font Import (.ttf/.otf) via Storage Access Framework + Dual-Track Update Selector (Stable & Beta)"
+      "Poster Anatomy Wireframes: Side-by-side Split visual breakdown into Headline, Subheadline, Logo, Visual Hook, Description & CTA zones",
+      "Interactive Blueprint Modes: Switch between Split, Anatomy, Overlay & Columns with Blush Wireframe vs. Role Coded themes & 1-tap zone relabeling",
+      "High-Res Breakdown Slide PNG & Wireframe SVG Export + Open detected poster hierarchies straight into Panel Layouts",
+      "Includes all 2.0 Beta features: Palette of the Day & 30 Presets, Font of the Day, Fontshare, Fontsource, Indie Foundries & Local Font Import"
     ]
   }
 }

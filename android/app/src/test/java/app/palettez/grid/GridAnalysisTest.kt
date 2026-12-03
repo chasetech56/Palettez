@@ -213,4 +213,120 @@ class GridAnalysisTest {
         assertTrue(geom.colW > 0)
         assertTrue(geom.rowH > 0)
     }
+
+    /**
+     * Requirement GA-7:
+     * Poster anatomy segmentation identifies top headline text band, large visual focal hook,
+     * and footer copy/CTA block, ordered cleanly and convertible to blueprint SVG and LayoutNode.
+     */
+    @Test
+    fun GA7_extractsPosterAnatomyBlocksAndRoles() {
+        val w = 180
+        val h = 240
+        val pixels = IntArray(w * h) { 0xFFFBF8F3.toInt() } // Cream ground
+
+        // 1. Top high-contrast Headline stripe pattern (bars simulating bold text strokes)
+        for (y in 20 until 52) {
+            for (x in 18 until 162) {
+                val isStroke = ((x / 6) + (y / 8)) % 2 == 0
+                pixels[y * w + x] = if (isStroke) 0xFF151515.toInt() else 0xFFFBF8F3.toInt()
+            }
+        }
+
+        // 2. Central richly colored Visual Hook block
+        for (y in 68 until 178) {
+            for (x in 22 until 158) {
+                val r = (180 + ((x * 3) % 70)).coerceIn(0, 255)
+                val g = (80 + ((y * 2) % 90)).coerceIn(0, 255)
+                val b = (40 + (((x + y) * 2) % 80)).coerceIn(0, 255)
+                pixels[y * w + x] = (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+            }
+        }
+
+        // 3. Bottom-right compact CTA pill
+        for (y in 196 until 220) {
+            for (x in 98 until 162) {
+                val isBorderOrText = y < 199 || y > 216 || ((x / 4) % 2 == 0 && y in 204..212)
+                pixels[y * w + x] = if (isBorderOrText) 0xFF151515.toInt() else 0xFFA7D86E.toInt()
+            }
+        }
+
+        val result = GridAnalysisEngine.analyzePixels(
+            origW = 1080,
+            origH = 1440,
+            sampleW = w,
+            sampleH = h,
+            pixels = pixels
+        )
+
+        assertTrue("Should detect multiple anatomy blocks", result.detectedBlocks.size >= 3)
+        assertTrue(
+            "Should detect Visual Hook role",
+            result.detectedBlocks.any { it.role == PosterRole.VISUAL_HOOK }
+        )
+        assertTrue(
+            "Should detect Headline role",
+            result.detectedBlocks.any { it.role == PosterRole.HEADLINE }
+        )
+        val svg = result.toBlueprintSvg(useRoleColors = false)
+        assertTrue(svg.contains("<svg"))
+        assertTrue(svg.contains("Visual Hook"))
+        assertTrue(svg.contains("</svg>"))
+
+        val tpl = result.toCustomLayoutTemplate()
+        assertEquals("Analyzed Poster", tpl.name)
+    }
+
+    /**
+     * Requirement GA-8:
+     * Side-rail editorial flyers segment horizontal columns cleanly beside tall focal hero blocks.
+     */
+    @Test
+    fun GA8_extractsSideRailEditorialPosterLayout() {
+        val w = 180
+        val h = 240
+        val pixels = IntArray(w * h) { 0xFF1040B8.toInt() } // Bold cobalt blue poster background
+
+        // Left narrow vertical copy rail
+        for (y in 24 until 92) {
+            for (x in 14 until 44) {
+                val isLine = (y % 7 < 3) && (x % 4 < 2)
+                pixels[y * w + x] = if (isLine) 0xFFFFFFFF.toInt() else 0xFF1040B8.toInt()
+            }
+        }
+
+        // Tall center hero visual hook
+        for (y in 20 until 182) {
+            for (x in 58 until 136) {
+                val g = (190 + (y % 55)).coerceIn(0, 255)
+                pixels[y * w + x] = (0xFF shl 24) or (215 shl 16) or (g shl 8) or 45
+            }
+        }
+
+        // Bottom bold headline block
+        for (y in 196 until 226) {
+            for (x in 28 until 156) {
+                val stroke = ((x / 7) + (y / 9)) % 2 == 0
+                pixels[y * w + x] = if (stroke) 0xFFFFFFFF.toInt() else 0xFF1040B8.toInt()
+            }
+        }
+
+        val result = GridAnalysisEngine.analyzePixels(
+            origW = 1080,
+            origH = 1440,
+            sampleW = w,
+            sampleH = h,
+            pixels = pixels
+        )
+
+        assertTrue("Should detect at least 2 distinct spatial blocks", result.detectedBlocks.size >= 2)
+        assertTrue(
+            "Reading flow should be non-empty",
+            result.hierarchyFlow.isNotBlank()
+        )
+        assertTrue(
+            "Custom layout conversion renders cleanly",
+            app.palettez.layout.LayoutEngine.renderLayout(result.toCustomLayoutTemplate().node, 300.0, 400.0).panelCount >= 2
+        )
+    }
 }

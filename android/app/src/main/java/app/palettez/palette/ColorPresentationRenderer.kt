@@ -35,7 +35,7 @@ object ColorPresentationRenderer {
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
 
-        // Typefaces
+        // Typefaces 
         val fontAnton = runCatching {
             ResourcesCompat.getFont(context, R.font.anton_regular)
         }.getOrNull() ?: Typeface.DEFAULT_BOLD

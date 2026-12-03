@@ -127,6 +127,41 @@ fun GridScreen(
         }
     }
 
+    // On-device Poster / Grid Analysis (GA-1 .. GA-7)
+    var analysisBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    val analyzePickerLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val bmp = context.decodeBitmap(uri, maxSide = 1200)
+                if (bmp != null) {
+                    analysisBitmap = bmp
+                } else {
+                    message("Could not load image for poster analysis")
+                }
+            }
+        }
+    }
+
+    // --- Columns Mode State ---
+    var selectedPresetIndex by remember { mutableIntStateOf(0) }
+    var isCustomSize by remember { mutableStateOf(false) }
+    var customW by remember { mutableIntStateOf(1440) }
+    var customH by remember { mutableIntStateOf(900) }
+    var showCustomSizeDialog by remember { mutableStateOf(false) }
+
+    // Grid configuration steppers
+    var cols by remember { mutableIntStateOf(12) }
+    var rows by remember { mutableIntStateOf(0) }
+    var gutter by remember { mutableIntStateOf(20) }
+    var margin by remember { mutableIntStateOf(60) }
+    var baseline by remember { mutableIntStateOf(0) }
+    var fillOpacity by remember { mutableIntStateOf(15) } // %
+
+    // Guides
+    var showCenterLines by remember { mutableStateOf(false) }
+    var showThirds by remember { mutableStateOf(false) }
+    var transparentBg by remember { mutableStateOf(false) }
+
     if (modeIndex == 1) {
         if (isEditingLayout) {
             LayoutEditorScreen(
@@ -149,36 +184,15 @@ fun GridScreen(
                     editingSeed = Random.nextInt(1, 100000)
                     isEditingLayout = true
                 },
+                onAnalyzePoster = { analyzePickerLauncher.launch("image/*") },
                 customPaletteHexes = paletteHexes,
                 modifier = modifier
             )
         }
-        return
-    }
-
-    // --- Columns Mode ---
-    var selectedPresetIndex by remember { mutableIntStateOf(0) }
-    var isCustomSize by remember { mutableStateOf(false) }
-    var customW by remember { mutableIntStateOf(1440) }
-    var customH by remember { mutableIntStateOf(900) }
-    var showCustomSizeDialog by remember { mutableStateOf(false) }
-
+    } else {
     val currentPreset = CANVAS_PRESETS[selectedPresetIndex]
     val canvasW = if (isCustomSize) customW else currentPreset.width
     val canvasH = if (isCustomSize) customH else currentPreset.height
-
-    // Grid configuration steppers
-    var cols by remember { mutableIntStateOf(12) }
-    var rows by remember { mutableIntStateOf(0) }
-    var gutter by remember { mutableIntStateOf(20) }
-    var margin by remember { mutableIntStateOf(60) }
-    var baseline by remember { mutableIntStateOf(0) }
-    var fillOpacity by remember { mutableIntStateOf(15) } // %
-
-    // Guides
-    var showCenterLines by remember { mutableStateOf(false) }
-    var showThirds by remember { mutableStateOf(false) }
-    var transparentBg by remember { mutableStateOf(false) }
 
     // Grid Color
     val selectableColors = remember(paletteHexes) {
@@ -266,20 +280,7 @@ fun GridScreen(
         }
     }
 
-    // On-device Grid Analysis (GA-1 .. GA-6)
-    var analysisBitmap by remember { mutableStateOf<Bitmap?>(null) }
-    val analyzePickerLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) {
-            scope.launch {
-                val bmp = context.decodeBitmap(uri, maxSide = 1200)
-                if (bmp != null) {
-                    analysisBitmap = bmp
-                } else {
-                    message("Could not load image for grid analysis")
-                }
-            }
-        }
-    }
+    // Grid Color
 
     Column(
         modifier = modifier
@@ -769,6 +770,7 @@ fun GridScreen(
             }
         }
     }
+    }
 
     val currentAnalysisBitmap = analysisBitmap
     if (currentAnalysisBitmap != null) {
@@ -780,6 +782,7 @@ fun GridScreen(
                 gutter = detectedSpec.gutter
                 margin = detectedSpec.marginLeft
                 analysisBitmap = null
+                modeIndex = 0
                 message("Applied detected ${detectedSpec.columns}-column grid (${detectedSpec.gutter}px gutter)")
             },
             onOpenInLayouts = { tpl ->

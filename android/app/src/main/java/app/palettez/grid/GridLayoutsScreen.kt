@@ -25,6 +25,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.DocumentScanner
 import androidx.compose.material.icons.outlined.Shuffle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -42,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.palettez.layout.LayoutEngine
 import app.palettez.ui.components.ChoiceChip
+import app.palettez.ui.components.IconCircleButton
 import app.palettez.ui.components.ModeSwitch
 import app.palettez.ui.components.ScreenHeader
 import app.palettez.ui.theme.CardRadius
@@ -52,6 +54,7 @@ fun GridLayoutsScreen(
     onModeSelect: (Int) -> Unit,
     onOpenTemplate: (LayoutEngine.LayoutTemplate) -> Unit,
     onOpenShuffle: () -> Unit,
+    onAnalyzePoster: (() -> Unit)? = null,
     customPaletteHexes: List<String> = emptyList(),
     modifier: Modifier = Modifier,
 ) {
@@ -90,6 +93,15 @@ fun GridLayoutsScreen(
             ScreenHeader(
                 subtitle = "Panel layouts",
                 title = "GRID",
+                actions = {
+                    if (onAnalyzePoster != null) {
+                        IconCircleButton(
+                            icon = Icons.Outlined.DocumentScanner,
+                            contentDescription = "Analyze poster anatomy",
+                            onClick = onAnalyzePoster
+                        )
+                    }
+                }
             )
 
             ModeSwitch(

@@ -24,6 +24,29 @@ object WhatsNewRegistry {
 
     val RELEASES = listOf(
         ReleaseNote(
+            versionCode = 8,
+            versionName = "2.0.1-beta",
+            releaseDate = "December 2026",
+            headline = "Palettez Beta v2.0.1: Poster Anatomy wireframe analysis & cleaner exports!",
+            items = listOf(
+                ReleaseItem(
+                    title = "Poster Anatomy Wireframe Engine",
+                    description = "Rebuilt on-device layout reverse-engineering to segment flyers and posters into Headline, Subheadline, Logo, Visual Hook, Description, CTA, and Framing blocks.",
+                    tag = ChangeTag.New
+                ),
+                ReleaseItem(
+                    title = "Side-by-Side Split & Interactive Blueprint",
+                    description = "Added Split compare cards alongside full Anatomy, Overlay, and Columns views with Blush Wireframe vs. Role Coded themes and 1-tap zone relabeling.",
+                    tag = ChangeTag.New
+                ),
+                ReleaseItem(
+                    title = "Breakdown Slide PNG, SVG & Panel Layout Sync",
+                    description = "Export 1600px side-by-side Poster Anatomy breakdown slides as PNG or layered SVG wireframes, or open detected hierarchies directly in Panel Layouts.",
+                    tag = ChangeTag.Improved
+                )
+            )
+        ),
+        ReleaseNote(
             versionCode = 7,
             versionName = "2.0.0-beta",
             releaseDate = "December 2026",
