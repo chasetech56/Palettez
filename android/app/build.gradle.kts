@@ -24,8 +24,8 @@ android {
         applicationId = "app.palettez"
         minSdk = 26
         targetSdk = 35
-        versionCode = 9
-        versionName = "2.0.2-beta"
+        versionCode = 10
+        versionName = "2.0.3-beta"
     }
 
     signingConfigs {
@@ -117,6 +117,9 @@ dependencies {
 
     // Image loading
     implementation(libs.coil.compose)
+
+    // On-device bundled Text Recognition (100% offline, no Play Services model download)
+    implementation(libs.mlkit.text.recognition)
 
     // Baseline Profiles — ships the compiled profile inside the APK/AAB
     implementation(libs.androidx.profileinstaller)

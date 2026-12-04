@@ -24,6 +24,29 @@ object WhatsNewRegistry {
 
     val RELEASES = listOf(
         ReleaseNote(
+            versionCode = 10,
+            versionName = "2.0.3-beta",
+            releaseDate = "December 2026",
+            headline = "Palettez Beta v2.0.3: Bundled Offline OCR & Canonical Poster Archetype Detection!",
+            items = listOf(
+                ReleaseItem(
+                    title = "On-Device Offline Text Recognition",
+                    description = "Bundled ML Kit Latin OCR measures real typography bounding boxes and glyph heights locally (zero network calls) to separate Headlines, Subheadlines, Logos, CTAs, and Copy rails.",
+                    tag = ChangeTag.New
+                ),
+                ReleaseItem(
+                    title = "Text-Subtracted Subject Saliency",
+                    description = "Masks detected text zones before isolating Visual Hook and Foreground regions so full-bleed flyer photography no longer merges text with hero imagery.",
+                    tag = ChangeTag.Improved
+                ),
+                ReleaseItem(
+                    title = "Canonical Archetype Edge Snapping",
+                    description = "Matches compositions against 7 layout archetypes (Stacked Hero, Visual-First, Editorial Rail, 3-Column Framed, Alternating Z, Foreground Stage, Minimal Hero).",
+                    tag = ChangeTag.New
+                )
+            )
+        ),
+        ReleaseNote(
             versionCode = 9,
             versionName = "2.0.2-beta",
             releaseDate = "December 2026",

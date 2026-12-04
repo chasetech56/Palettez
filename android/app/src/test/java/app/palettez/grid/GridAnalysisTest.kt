@@ -527,4 +527,163 @@ class GridAnalysisTest {
         val monoSvg = detailedRes.toBlueprintSvg(theme = WireframeTheme.STUDIO_MONO, includeGuides = false)
         assertTrue("Studio Mono SVG renders cleanly", monoSvg.contains("#FBF8F3"))
     }
+
+    /**
+     * Requirement GA-12:
+     * Hybrid OCR + Text-Subtracted Saliency merges stacked display lines, classifies
+     * typography roles by glyph height, isolates Visual Hook over bold backdrops,
+     * and matches Editorial Rail archetype.
+     */
+    @Test
+    fun GA12_hybridOcrTextSubtractedVisualHookAndEditorialArchetype() {
+        val w = 180
+        val h = 240
+        val pixels = IntArray(w * h) { 0xFF0E3AB5.toInt() } // Bold cobalt backdrop
+
+        // Rich center-right Visual Hook object
+        for (y in 44 until 184) {
+            for (x in 72 until 148) {
+                val r = (180 + ((x * 2) % 70)).coerceIn(0, 255)
+                val g = (210 + ((y * 2) % 40)).coerceIn(0, 255)
+                pixels[y * w + x] = (0xFF shl 24) or (r shl 16) or (g shl 8) or 40
+            }
+        }
+
+        // Simulated OCR blocks matching stacked bottom headline + tall left editorial rail + top corner mark
+        val ocr = listOf(
+            RecognizedTextRegion(
+                left = 0.08f,
+                top = 0.08f,
+                right = 0.34f,
+                bottom = 0.14f,
+                text = "BRAND STUDIO",
+                lineCount = 1,
+                medianLineHeightNorm = 0.022f
+            ),
+            RecognizedTextRegion(
+                left = 0.08f,
+                top = 0.22f,
+                right = 0.30f,
+                bottom = 0.56f,
+                text = "Push through every limit you see today.\nStay consistent.",
+                lineCount = 5,
+                medianLineHeightNorm = 0.020f
+            ),
+            // Two close lines that should merge into one Headline cluster
+            RecognizedTextRegion(
+                left = 0.28f,
+                top = 0.78f,
+                right = 0.88f,
+                bottom = 0.85f,
+                text = "PUSH THE",
+                lineCount = 1,
+                medianLineHeightNorm = 0.062f
+            ),
+            RecognizedTextRegion(
+                left = 0.28f,
+                top = 0.86f,
+                right = 0.88f,
+                bottom = 0.93f,
+                text = "LIMITS",
+                lineCount = 1,
+                medianLineHeightNorm = 0.062f
+            )
+        )
+
+        val result = GridAnalysisEngine.analyzePixels(
+            origW = 1080,
+            origH = 1440,
+            sampleW = w,
+            sampleH = h,
+            pixels = pixels,
+            detailLevel = AnalysisDetailLevel.BALANCED,
+            recognizedTexts = ocr
+        )
+
+        assertTrue("Should flag OCR hybrid execution", result.usedOnDeviceOcr)
+        assertTrue("Should classify largest text cluster as Headline", result.detectedBlocks.any { it.role == PosterRole.HEADLINE })
+        assertTrue("Should classify narrow left copy block as Description", result.detectedBlocks.any { it.role == PosterRole.DESCRIPTION && it.width < 0.42f })
+        assertTrue("Should isolate center Visual Hook", result.detectedBlocks.any { it.role == PosterRole.VISUAL_HOOK })
+        assertEquals(PosterArchetype.EDITORIAL_RAIL, result.matchedArchetype)
+    }
+
+    /**
+     * Requirement GA-13:
+     * OCR CTA keyword + lower-pill heuristic isolates action triggers cleanly while keeping
+     * large display titles as Headline and Subheadline below.
+     */
+    @Test
+    fun GA13_hybridOcrDetectsCtaPillAndSubheadline() {
+        val w = 180
+        val h = 240
+        val pixels = IntArray(w * h) { 0xFF7CB342.toInt() } // Fresh kiwi green
+
+        // Left visual subject
+        for (y in 84 until 208) {
+            for (x in 16 until 108) {
+                val r = (120 + (y % 80)).coerceIn(0, 255)
+                val g = (170 + (x % 60)).coerceIn(0, 255)
+                pixels[y * w + x] = (0xFF shl 24) or (r shl 16) or (g shl 8) or 50
+            }
+        }
+
+        val ocr = listOf(
+            RecognizedTextRegion(0.16f, 0.08f, 0.86f, 0.24f, "KIWI JUICE", 2, 0.070f),
+            RecognizedTextRegion(0.18f, 0.26f, 0.84f, 0.34f, "Fresh cold pressed daily", 1, 0.028f),
+            RecognizedTextRegion(0.62f, 0.82f, 0.90f, 0.90f, "shop now", 1, 0.026f),
+        )
+
+        val result = GridAnalysisEngine.analyzePixels(
+            origW = 1080,
+            origH = 1440,
+            sampleW = w,
+            sampleH = h,
+            pixels = pixels,
+            detailLevel = AnalysisDetailLevel.BALANCED,
+            recognizedTexts = ocr
+        )
+
+        assertTrue("Should detect Headline", result.detectedBlocks.any { it.role == PosterRole.HEADLINE })
+        assertTrue("Should detect Subheadline", result.detectedBlocks.any { it.role == PosterRole.SUBHEADLINE })
+        assertTrue("Should detect CTA action block", result.detectedBlocks.any { it.role == PosterRole.CTA })
+        assertTrue("Should detect Visual Hook", result.detectedBlocks.any { it.role == PosterRole.VISUAL_HOOK })
+    }
+
+    /**
+     * Requirement GA-14:
+     * Archetype matcher distinguishes Visual-First Showcase (Visual Hook above bold bottom Headline)
+     * from Stacked Hero Hierarchy cleanly.
+     */
+    @Test
+    fun GA14_archetypeMatcherDistinguishesVisualFirstVsStackedHero() {
+        val w = 180
+        val h = 240
+        val pixels = IntArray(w * h) { 0xFFFFF8EC.toInt() }
+
+        // Upper-center visual focal mass
+        for (y in 44 until 152) {
+            for (x in 36 until 144) {
+                val r = (220 + (x % 30)).coerceIn(0, 255)
+                val g = (120 + (y % 90)).coerceIn(0, 255)
+                pixels[y * w + x] = (0xFF shl 24) or (r shl 16) or (g shl 8) or 35
+            }
+        }
+
+        val visualFirstOcr = listOf(
+            RecognizedTextRegion(0.64f, 0.07f, 0.90f, 0.14f, "MANGO", 1, 0.026f),
+            RecognizedTextRegion(0.18f, 0.72f, 0.82f, 0.84f, "MANGO JUICE", 1, 0.068f),
+            RecognizedTextRegion(0.14f, 0.86f, 0.86f, 0.93f, "Cold pressed natural fruit blend available daily", 2, 0.018f),
+        )
+
+        val res = GridAnalysisEngine.analyzePixels(
+            origW = 1080,
+            origH = 1440,
+            sampleW = w,
+            sampleH = h,
+            pixels = pixels,
+            recognizedTexts = visualFirstOcr
+        )
+
+        assertEquals(PosterArchetype.VISUAL_FIRST, res.matchedArchetype)
+    }
 }

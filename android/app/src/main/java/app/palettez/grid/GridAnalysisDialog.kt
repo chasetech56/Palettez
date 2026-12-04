@@ -109,7 +109,7 @@ fun GridAnalysisDialog(
 
     LaunchedEffect(bitmap, detailLevel) {
         val computed = withContext(Dispatchers.Default) {
-            GridAnalysisEngine.analyze(bitmap, detailLevel = detailLevel)
+            GridAnalysisEngine.analyzePoster(bitmap, detailLevel = detailLevel)
         }
         analysisResult = computed
         editableBlocks = computed.detectedBlocks
@@ -655,11 +655,33 @@ fun GridAnalysisDialog(
                             .padding(16.dp)
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Text(
-                                text = "COMPOSITION & GRID SPECS",
-                                style = typography.label.copy(fontWeight = FontWeight.Bold),
-                                color = colors.ink
-                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "COMPOSITION & GRID SPECS",
+                                    style = typography.label.copy(fontWeight = FontWeight.Bold),
+                                    color = colors.ink
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(50))
+                                        .background(if (res.usedOnDeviceOcr) colors.lime.copy(alpha = 0.25f) else colors.ground)
+                                        .border(
+                                            1.dp,
+                                            if (res.usedOnDeviceOcr) Color(0xFF151515).copy(alpha = 0.25f) else colors.line,
+                                            RoundedCornerShape(50)
+                                        )
+                                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                                ) {
+                                    Text(
+                                        text = if (res.usedOnDeviceOcr) "OFFLINE OCR + ARCHETYPE" else "VISION + ARCHETYPE",
+                                        style = typography.value.copy(fontSize = 9.sp, color = colors.ink, fontWeight = FontWeight.Bold)
+                                    )
+                                }
+                            }
                             if (res.designNote.isNotEmpty()) {
                                 Text(
                                     text = res.designNote,

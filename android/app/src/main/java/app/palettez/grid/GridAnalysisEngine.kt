@@ -3,6 +3,11 @@ package app.palettez.grid
 import android.graphics.Bitmap
 import app.palettez.layout.LayoutEngine
 import app.palettez.palette.PaletteExtractor
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -30,6 +35,62 @@ enum class AnalysisDetailLevel(
     SIMPLE(label = "Simple", maxDepth = 2, minCutScore = 0.21f, maxBlocks = 4),
     BALANCED(label = "Balanced", maxDepth = 3, minCutScore = 0.145f, maxBlocks = 6),
     DETAILED(label = "Detailed", maxDepth = 4, minCutScore = 0.115f, maxBlocks = 8),
+}
+
+/**
+ * Canonical graphic design poster/flyer composition archetypes (Option 3).
+ */
+enum class PosterArchetype(
+    val title: String,
+    val summary: String,
+) {
+    STACKED_HERO(
+        title = "Stacked Hero Hierarchy",
+        summary = "Top headline anchors the frame above a centered visual centerpiece and footer details."
+    ),
+    VISUAL_FIRST(
+        title = "Visual-First Showcase",
+        summary = "Lead product or character art grabs attention first above a strong lower headline anchor."
+    ),
+    EDITORIAL_RAIL(
+        title = "Editorial Rail + Hero Visual",
+        summary = "A tall copy rail runs alongside a dominant vertical visual hook with clear horizontal breathing room."
+    ),
+    THREE_COL_FRAMED(
+        title = "3-Column Framed Poster",
+        summary = "Symmetrical side copy rails flank a central visual centerpiece beneath a spanning headline."
+    ),
+    ALTERNATING_Z(
+        title = "Alternating Z-Pattern Grid",
+        summary = "Paired left/right visual and typographic tiers guide the eye diagonally down the poster."
+    ),
+    FOREGROUND_STAGE(
+        title = "Framed Stage + Foreground Base",
+        summary = "Layered headline and central focal visual rest over a grounded full-width foreground strip."
+    ),
+    MINIMAL_HERO(
+        title = "Minimal Header Hero",
+        summary = "Clean two-step scan pairing a bold headline directly with an oversized focal visual."
+    ),
+}
+
+/**
+ * On-device OCR text block descriptor (normalized 0f..1f coordinates).
+ * Populated offline by bundled ML Kit Text Recognition or supplied directly in JVM tests.
+ */
+data class RecognizedTextRegion(
+    val left: Float,
+    val top: Float,
+    val right: Float,
+    val bottom: Float,
+    val text: String,
+    val lineCount: Int,
+    val medianLineHeightNorm: Float,
+) {
+    val width: Float get() = (right - left).coerceAtLeast(0.01f)
+    val height: Float get() = (bottom - top).coerceAtLeast(0.01f)
+    val centerX: Float get() = (left + right) * 0.5f
+    val centerY: Float get() = (top + bottom) * 0.5f
 }
 
 /**
@@ -116,7 +177,7 @@ data class PosterBlock(
 }
 
 /**
- * Result of on-device layout, grid, and poster-anatomy analysis (GA-1 .. GA-11).
+ * Result of on-device layout, grid, and poster-anatomy analysis (GA-1 .. GA-14).
  */
 data class GridAnalysisResult(
     val estimatedColumns: Int,
@@ -140,6 +201,8 @@ data class GridAnalysisResult(
     val detectedLayoutNode: LayoutEngine.LayoutNode? = null,
     val dominantColorsHex: List<String> = emptyList(),
     val detailLevel: AnalysisDetailLevel = AnalysisDetailLevel.BALANCED,
+    val matchedArchetype: PosterArchetype = PosterArchetype.STACKED_HERO,
+    val usedOnDeviceOcr: Boolean = false,
 ) {
     fun toGridSpec(): GridSpec {
         return GridSpec(
@@ -254,7 +317,6 @@ data class GridAnalysisResult(
             sb.append("  <g data-role=\"${block.role.name}\">\n")
             sb.append("    <rect x=\"$bx\" y=\"$by\" width=\"$bw\" height=\"$bh\" rx=\"$cornerR\" fill=\"$fill\" stroke=\"#151515\" stroke-width=\"$strokeW\"/>\n")
 
-            // Role-distinct schematic motifs inside blocks
             if (block.role == PosterRole.VISUAL_HOOK) {
                 val pad = max(8, (min(bw, bh) * 0.08f).roundToInt())
                 sb.append("    <g stroke=\"$textHex\" stroke-opacity=\"0.14\" stroke-width=\"${strokeW * 0.6f}\">\n")
@@ -290,6 +352,14 @@ data class GridAnalysisResult(
         return sb.toString()
     }
 
+    private fun escapeXml(value: String): String {
+        return value
+            .replace("&", "&amp;")
+            .replace("<", "&lt;")
+            .replace(">", "&gt;")
+            .replace("\"", "&quot;")
+    }
+
     private fun mixHex(hexA: String, hexB: String, weightB: Float): String {
         val ca = parseRgbHex(hexA)
         val cb = parseRgbHex(hexB)
@@ -311,21 +381,21 @@ data class GridAnalysisResult(
         val value = clean.toLongOrNull(16)?.toInt() ?: 0xEFE9DF
         return intArrayOf((value shr 16) and 0xFF, (value shr 8) and 0xFF, value and 0xFF)
     }
-
-    private fun escapeXml(value: String): String {
-        return value
-            .replace("&", "&amp;")
-            .replace("<", "&lt;")
-            .replace(">", "&gt;")
-            .replace("\"", "&quot;")
-    }
 }
 
 /**
  * Pure on-device poster/flyer layout & grid reverse-engineering analyzer.
- * Combines Sobel gradient projections, gradient-invariant high-pass contrast,
- * horizontal scanline stroke periodicity, OKLab palette extraction, and
- * adaptive XY-cut hierarchy segmentation — completely offline with zero network calls.
+ *
+ * Hybrid architecture:
+ * 1. **On-Device Offline OCR (ML Kit bundled)**: Detects exact text bounding boxes and
+ *    glyph line heights so Headline, Subheadline, Logo, Description, and CTA roles
+ *    are anchored by real typography measurements.
+ * 2. **Text-Subtracted Subject Saliency**: Masks out detected text boxes before locating
+ *    the Visual Hook & Foreground focal regions so overlaid copy on full-bleed photos
+ *    never merges or fragments the visual subject.
+ * 3. **Canonical Poster Archetype Matcher**: Scores & snaps regions against 7 classic
+ *    graphic-design poster structures (`Stacked Hero`, `Visual-First`, `Editorial Rail`,
+ *    `3-Column Framed`, `Alternating Z`, `Foreground Stage`, `Minimal Hero`).
  */
 object GridAnalysisEngine {
 
@@ -338,12 +408,14 @@ object GridAnalysisEngine {
         val width: Float get() = (right - left).coerceAtLeast(0f)
         val height: Float get() = (bottom - top).coerceAtLeast(0f)
         val area: Float get() = width * height
+        val centerX: Float get() = (left + right) * 0.5f
+        val centerY: Float get() = (top + bottom) * 0.5f
     }
 
     private sealed class AnatomyTree {
         data class Leaf(val rect: RectFNorm) : AnatomyTree()
         data class Split(
-            val direction: String, // "h" = top-to-bottom rows, "v" = left-to-right cols
+            val direction: String,
             val ratios: List<Double>,
             val children: List<AnatomyTree>,
         ) : AnatomyTree()
@@ -361,9 +433,135 @@ object GridAnalysisEngine {
         val isSingleColumnBand: Boolean,
     )
 
+    private val CTA_KEYWORDS = listOf(
+        "shop", "buy", "order", "book", "register", "registr", "sign up", "join",
+        "learn", "more", "visit", "scan", "click", "get ", "save", "off", "%", "now", "www.", ".com", ".net"
+    )
+
+    /**
+     * Full hybrid on-device analysis: runs offline bundled ML Kit Text Recognition
+     * first, merges stacked typographic lines cleanly, then executes text-subtracted
+     * saliency segmentation and canonical poster archetype snapping.
+     */
+    suspend fun analyzePoster(
+        bitmap: Bitmap,
+        detailLevel: AnalysisDetailLevel = AnalysisDetailLevel.BALANCED,
+    ): GridAnalysisResult {
+        val recognizedTexts = detectTextRegionsOffline(bitmap)
+        return analyze(
+            bitmap = bitmap,
+            detailLevel = detailLevel,
+            recognizedTexts = recognizedTexts,
+        )
+    }
+
+    private suspend fun detectTextRegionsOffline(bitmap: Bitmap): List<RecognizedTextRegion> {
+        val w = max(1, bitmap.width).toFloat()
+        val h = max(1, bitmap.height).toFloat()
+        return try {
+            val rawBlocks = suspendCancellableCoroutine<List<RecognizedTextRegion>> { cont ->
+                val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+                val image = InputImage.fromBitmap(bitmap, 0)
+                recognizer.process(image)
+                    .addOnSuccessListener { visionText ->
+                        val parsed = visionText.textBlocks.mapNotNull { blk ->
+                            val box = blk.boundingBox ?: return@mapNotNull null
+                            val cleanText = blk.text.trim()
+                            if (cleanText.isBlank()) return@mapNotNull null
+                            val l = (box.left / w).coerceIn(0f, 1f)
+                            val t = (box.top / h).coerceIn(0f, 1f)
+                            val r = (box.right / w).coerceIn(l + 0.01f, 1f)
+                            val b = (box.bottom / h).coerceIn(t + 0.01f, 1f)
+                            val boxW = r - l
+                            val boxH = b - t
+                            // Filter microscopic watermarks / single-char artifacts
+                            if (boxH < 0.012f && boxW < 0.04f) return@mapNotNull null
+                            val lineHeights = blk.lines.mapNotNull { line ->
+                                line.boundingBox?.let { lb -> lb.height() / h }
+                            }.sorted()
+                            val medianLineH = if (lineHeights.isNotEmpty()) {
+                                lineHeights[lineHeights.size / 2]
+                            } else {
+                                boxH / max(1, blk.lines.size)
+                            }
+                            RecognizedTextRegion(
+                                left = l,
+                                top = t,
+                                right = r,
+                                bottom = b,
+                                text = cleanText,
+                                lineCount = max(1, blk.lines.size),
+                                medianLineHeightNorm = medianLineH.coerceIn(0.008f, 0.40f),
+                            )
+                        }
+                        runCatching { recognizer.close() }
+                        if (cont.isActive) cont.resume(parsed)
+                    }
+                    .addOnFailureListener {
+                        runCatching { recognizer.close() }
+                        if (cont.isActive) cont.resume(emptyList())
+                    }
+            }
+            mergeAdjacentTextClusters(rawBlocks)
+        } catch (_: Throwable) {
+            emptyList()
+        }
+    }
+
+    /**
+     * Merges stacked OCR blocks that belong to a single visual heading or paragraph
+     * (e.g. "PUSH / THE / LIMITS" or multi-block body paragraphs close together).
+     */
+    internal fun mergeAdjacentTextClusters(raw: List<RecognizedTextRegion>): List<RecognizedTextRegion> {
+        if (raw.size <= 1) return raw
+        val remaining = raw.sortedWith(compareBy<RecognizedTextRegion> { it.top }.thenBy { it.left }).toMutableList()
+        val merged = mutableListOf<RecognizedTextRegion>()
+
+        while (remaining.isNotEmpty()) {
+            var cur = remaining.removeAt(0)
+            var changed: Boolean
+            do {
+                changed = false
+                val it = remaining.iterator()
+                while (it.hasNext()) {
+                    val cand = it.next()
+                    val horOverlap = min(cur.right, cand.right) - max(cur.left, cand.left)
+                    val minW = min(cur.width, cand.width)
+                    val vertGap = max(0f, max(cand.top - cur.bottom, cur.top - cand.bottom))
+                    val horGap = max(0f, max(cand.left - cur.right, cur.left - cand.right))
+                    val vertOverlap = min(cur.bottom, cand.bottom) - max(cur.top, cand.top)
+
+                    val maxLineH = max(cur.medianLineHeightNorm, cand.medianLineHeightNorm)
+                    val minLineH = min(cur.medianLineHeightNorm, cand.medianLineHeightNorm)
+                    val similarScale = (minLineH / max(0.001f, maxLineH)) >= 0.58f
+
+                    val stackedSameCol = horOverlap > minW * 0.25f && vertGap < max(0.032f, maxLineH * 1.05f)
+                    val sameRowPair = vertOverlap > min(cur.height, cand.height) * 0.45f && horGap < 0.045f
+
+                    if (similarScale && (stackedSameCol || sameRowPair)) {
+                        cur = RecognizedTextRegion(
+                            left = min(cur.left, cand.left),
+                            top = min(cur.top, cand.top),
+                            right = max(cur.right, cand.right),
+                            bottom = max(cur.bottom, cand.bottom),
+                            text = "${cur.text}\n${cand.text}",
+                            lineCount = cur.lineCount + cand.lineCount,
+                            medianLineHeightNorm = max(cur.medianLineHeightNorm, cand.medianLineHeightNorm),
+                        )
+                        it.remove()
+                        changed = true
+                    }
+                }
+            } while (changed)
+            merged.add(cur)
+        }
+        return merged
+    }
+
     fun analyze(
         bitmap: Bitmap,
         detailLevel: AnalysisDetailLevel = AnalysisDetailLevel.BALANCED,
+        recognizedTexts: List<RecognizedTextRegion> = emptyList(),
     ): GridAnalysisResult {
         val origW = bitmap.width
         val origH = bitmap.height
@@ -386,11 +584,13 @@ object GridAnalysisEngine {
             sampleH = targetH,
             pixels = pixels,
             detailLevel = detailLevel,
+            recognizedTexts = recognizedTexts,
         )
     }
 
     /**
-     * Pure algorithm running on a pixel buffer for fast execution and JVM unit testing.
+     * Pure Kotlin layout analyzer (supports optional OCR hints for hybrid detection
+     * while remaining 100% JVM unit-testable).
      */
     fun analyzePixels(
         origW: Int,
@@ -399,12 +599,12 @@ object GridAnalysisEngine {
         sampleH: Int,
         pixels: IntArray,
         detailLevel: AnalysisDetailLevel = AnalysisDetailLevel.BALANCED,
+        recognizedTexts: List<RecognizedTextRegion> = emptyList(),
     ): GridAnalysisResult {
         val targetW = max(16, sampleW)
         val targetH = max(16, sampleH)
         val pixelCount = targetW * targetH
 
-        // 1. Extract RGB, Grayscale luminance, Saturation & Quantized Hue Bins
         val rBuf = FloatArray(pixelCount)
         val gBuf = FloatArray(pixelCount)
         val bBuf = FloatArray(pixelCount)
@@ -425,10 +625,9 @@ object GridAnalysisEngine {
             sat[i] = if (mx > 1f) (mx - mn) / mx else 0f
         }
 
-        // Extract top 5 OKLab poster palette swatches on a fast deterministic stride sample
         val dominantColorsHex = extractDominantPaletteHex(pixels)
 
-        // 2. Horizontal & Vertical Sobel Edge Gradient + Horizontal Stroke Zero-Crossings
+        // Sobel gradient convolution
         val gradX = FloatArray(pixelCount)
         val gradY = FloatArray(pixelCount)
         val gradMag = FloatArray(pixelCount)
@@ -460,7 +659,7 @@ object GridAnalysisEngine {
             }
         }
 
-        // 3. Column & Row Gradient Projections (GA-1 .. GA-4)
+        // Column & Row Gradient Projections (GA-1 .. GA-4)
         val projX = FloatArray(targetW)
         val projY = FloatArray(targetH)
 
@@ -547,7 +746,8 @@ object GridAnalysisEngine {
             }
         }
 
-        // 4. Spatial Poster Anatomy Extraction
+        // Spatial Poster Anatomy Extraction (Option 1 Hybrid OCR + Text-Subtracted Saliency + Option 3 Archetype Matching)
+        val mergedOcr = if (recognizedTexts.size > 1) mergeAdjacentTextClusters(recognizedTexts) else recognizedTexts
         val anatomy = extractPosterAnatomy(
             w = targetW,
             h = targetH,
@@ -562,9 +762,9 @@ object GridAnalysisEngine {
             normMarginT = normMarginT,
             normMarginB = normMarginB,
             detailLevel = detailLevel,
+            recognizedTexts = mergedOcr,
         )
 
-        // 5. Family Classification (LayoutEngine.FAMILIES)
         val aspect = origW.toFloat() / max(1, origH).toFloat()
         val aspectDesc = when {
             aspect in 0.95f..1.05f -> "1:1 Square"
@@ -576,27 +776,25 @@ object GridAnalysisEngine {
         }
 
         val slantRatio = if (totalGrad > 0) (slantScore / totalGrad).toFloat() else 0f
-
-        val hasSideRail = anatomy.blocks.any { it.width < 0.42f && it.height > 0.25f }
-        val hasCornerBadge = anatomy.blocks.any { (it.role == PosterRole.LOGO || it.role == PosterRole.CTA) && it.width < 0.55f }
-
-        val detectedFamilyKey = when {
-            slantRatio > 0.18f -> "slants"
-            hasSideRail && bestCols == 2 && aspect < 0.75f -> "stacks"
-            bestCols == 2 && aspect < 0.75f -> "stacks"
-            hasCornerBadge && anatomy.blocks.size in 3..5 -> "insets"
-            rowDivs.size >= 2 || anatomy.blocks.size >= 4 -> "classic"
-            bestCols >= 3 -> "mosaic"
-            else -> "classic"
+        val detectedFamilyKey = when (anatomy.archetype) {
+            PosterArchetype.EDITORIAL_RAIL -> "stacks"
+            PosterArchetype.THREE_COL_FRAMED, PosterArchetype.ALTERNATING_Z -> "mosaic"
+            PosterArchetype.FOREGROUND_STAGE -> "classic"
+            else -> when {
+                slantRatio > 0.18f -> "slants"
+                bestCols == 2 && aspect < 0.75f -> "stacks"
+                anatomy.blocks.any { (it.role == PosterRole.LOGO || it.role == PosterRole.CTA) && it.width < 0.50f } -> "insets"
+                else -> "classic"
+            }
         }
 
         val family = LayoutEngine.FAMILIES.firstOrNull { it.key == detectedFamilyKey }
             ?: LayoutEngine.FAMILIES.first()
-
         val template = LayoutEngine.TEMPLATES.firstOrNull { it.family == family.key }
             ?: LayoutEngine.TEMPLATES.first()
 
-        val confidence = (76 + (min(20, (bestColScore / (avgGradX + 1f) * 10).toInt()))).coerceIn(72, 97)
+        val ocrBonus = if (anatomy.usedOcr) 4 else 0
+        val confidence = (76 + ocrBonus + (min(17, (bestColScore / (avgGradX + 1f) * 9).toInt()))).coerceIn(74, 98)
 
         val columnDividers = List(bestCols - 1) { c ->
             normMarginL + (1f - normMarginL - normMarginR) * (c + 1) / bestCols
@@ -618,12 +816,14 @@ object GridAnalysisEngine {
             imageWidth = origW,
             imageHeight = origH,
             detectedBlocks = anatomy.blocks,
-            compositionPattern = anatomy.patternTitle,
+            compositionPattern = anatomy.archetype.title,
             hierarchyFlow = anatomy.hierarchyFlow,
             designNote = anatomy.designNote,
             detectedLayoutNode = anatomy.layoutNode,
             dominantColorsHex = dominantColorsHex,
             detailLevel = detailLevel,
+            matchedArchetype = anatomy.archetype,
+            usedOnDeviceOcr = anatomy.usedOcr,
         )
     }
 
@@ -652,10 +852,11 @@ object GridAnalysisEngine {
 
     private data class ExtractedAnatomy(
         val blocks: List<PosterBlock>,
-        val patternTitle: String,
+        val archetype: PosterArchetype,
         val hierarchyFlow: String,
         val designNote: String,
         val layoutNode: LayoutEngine.LayoutNode,
+        val usedOcr: Boolean,
     )
 
     private fun extractPosterAnatomy(
@@ -672,6 +873,7 @@ object GridAnalysisEngine {
         normMarginT: Float,
         normMarginB: Float,
         detailLevel: AnalysisDetailLevel,
+        recognizedTexts: List<RecognizedTextRegion>,
     ): ExtractedAnatomy {
         val scale = min(1f, 112f / max(w, h).toFloat())
         val gw = max(24, (w * scale).roundToInt())
@@ -685,7 +887,7 @@ object GridAnalysisEngine {
         val cellSat = FloatArray(cellCount)
         val cellEdge = FloatArray(cellCount)
         val cellStroke = FloatArray(cellCount)
-        val cellFlips = FloatArray(cellCount) // horizontal polarity transitions per row inside cell
+        val cellFlips = FloatArray(cellCount)
 
         for (gy in 0 until gh) {
             val y0 = (gy * h) / gh
@@ -733,7 +935,6 @@ object GridAnalysisEngine {
                 cellEdge[cIdx] = (se * inv) / 255f
                 cellStroke[cIdx] = ((maxL - minL) / 255f) * (0.4f + cellEdge[cIdx].coerceIn(0f, 1.5f))
 
-                // Measure sharp horizontal glyph crossings around cell mean luminance
                 var flips = 0
                 for (y in y0 until y1) {
                     val rowOff = y * w
@@ -751,7 +952,7 @@ object GridAnalysisEngine {
             }
         }
 
-        // Smooth 5x5 backdrop luminance & color to stay invariant to smooth gradients and split-tone backdrops
+        // Smooth 5x5 backdrop for gradient invariance
         val smoothLum = FloatArray(cellCount)
         val smoothR = FloatArray(cellCount)
         val smoothG = FloatArray(cellCount)
@@ -784,7 +985,7 @@ object GridAnalysisEngine {
             }
         }
 
-        // Estimate dominant outer border background color
+        // Outer border backdrop color
         val borderBins = HashMap<Int, Int>()
         fun binColor(r: Float, g: Float, b: Float): Int {
             val rq = (r.toInt() shr 4) and 0xF
@@ -817,7 +1018,6 @@ object GridAnalysisEngine {
             rowBgB[gy] = ((cellB[l0] + cellB[r0]) * 0.5f) * 0.55f + bgB * 0.45f
         }
 
-        // Compute High-Pass Contrast, Color Richness, Text Signal, Photo Signal & Salience
         val rawSalience = FloatArray(cellCount)
         val textMap = FloatArray(cellCount)
         val photoMap = FloatArray(cellCount)
@@ -830,8 +1030,6 @@ object GridAnalysisEngine {
                 val dg = cellG[i] - rowBgG[gy]
                 val db = cellB[i] - rowBgB[gy]
                 val globalDist = (sqrt((dr * dr + dg * dg + db * db).toDouble()).toFloat() / 441.67f)
-
-                // Local high-pass delta (completely invariant to slow sky gradients & solid orange/blue panels)
                 val highPass = abs(cellLum[i] - smoothLum[i]) / 255f
                 val localColDev = (
                     abs(cellR[i] - smoothR[i]) +
@@ -857,7 +1055,6 @@ object GridAnalysisEngine {
                 val pSig = (localColDev * 0.70f + (satSum / max(1, nCnt)) * 0.45f + localSpread * 0.55f + globalDist * 0.35f) -
                     (cellFlips[i] * 0.35f)
 
-                // Weighted salience favors edges + high-pass structure over flat colored backdrop areas
                 val sal = (
                     highPass * 1.15f +
                         cellEdge[i] * 0.85f +
@@ -873,7 +1070,6 @@ object GridAnalysisEngine {
             }
         }
 
-        // Smooth 3x3 salience map so glyphs glue cleanly into coherent blocks
         val salience = FloatArray(cellCount)
         for (gy in 0 until gh) {
             for (gx in 0 until gw) {
@@ -891,14 +1087,26 @@ object GridAnalysisEngine {
             }
         }
 
-        // Handle completely blank / uniform canvases gracefully
+        // OPTION 1 PATH: If on-device OCR detected crisp typography blocks, run Text-Subtracted Saliency!
+        if (recognizedTexts.isNotEmpty()) {
+            val ocrBlocks = extractHybridOcrBlocks(
+                recognizedTexts = recognizedTexts,
+                gw = gw,
+                gh = gh,
+                salience = salience,
+                photoMap = photoMap,
+                sat = cellSat,
+                detailLevel = detailLevel,
+            )
+            if (ocrBlocks.isNotEmpty()) {
+                val matched = matchAndSnapArchetype(ocrBlocks, detailLevel, hasOcr = true)
+                return matched
+            }
+        }
+
+        // Handle blank / flat canvases gracefully
         val meanSalience = salience.average().toFloat()
         if (peakSal < 0.032f || meanSalience < 0.018f) {
-            val fallbackRects = listOf(
-                RectFNorm(0.08f, 0.08f, 0.92f, 0.25f),
-                RectFNorm(0.08f, 0.28f, 0.92f, 0.76f),
-                RectFNorm(0.08f, 0.79f, 0.92f, 0.92f),
-            )
             val fallbackBlocks = listOf(
                 PosterBlock(1, 0.08f, 0.08f, 0.92f, 0.25f, PosterRole.HEADLINE, textDensity = 0.75f, visualRichness = 0.15f, readingOrder = 1),
                 PosterBlock(2, 0.08f, 0.28f, 0.92f, 0.76f, PosterRole.VISUAL_HOOK, textDensity = 0.20f, visualRichness = 0.85f, readingOrder = 2),
@@ -906,20 +1114,21 @@ object GridAnalysisEngine {
             )
             return ExtractedAnatomy(
                 blocks = fallbackBlocks,
-                patternTitle = "Stacked Poster Hierarchy",
+                archetype = PosterArchetype.STACKED_HERO,
                 hierarchyFlow = "Headline -> Visual Hook -> Description",
-                designNote = "Uniform canvas mapped to classic Headline, Visual Hook, and Description tiers.",
-                layoutNode = buildLayoutNodeFromLeaves(fallbackRects)
+                designNote = "Uniform canvas mapped to Stacked Hero Hierarchy.",
+                layoutNode = buildLayoutNodeFromBlocks(fallbackBlocks),
+                usedOcr = false,
             )
         }
 
+        // CV Fallback Path: XY-Cut + Snap + Canonical Archetype Matching
         val innerL = normMarginL.coerceIn(0.04f, 0.14f)
         val innerR = (1f - normMarginR.coerceIn(0.04f, 0.14f)).coerceAtLeast(innerL + 0.5f)
         val innerT = normMarginT.coerceIn(0.04f, 0.14f)
         val innerB = (1f - normMarginB.coerceIn(0.04f, 0.14f)).coerceAtLeast(innerT + 0.5f)
         val rootRect = RectFNorm(innerL, innerT, innerR, innerB)
 
-        // Recursive XY-Cut respecting detailLevel
         val tree = splitRegionRecursive(
             rect = rootRect,
             depth = 0,
@@ -931,15 +1140,12 @@ object GridAnalysisEngine {
             photoMap = photoMap,
         )
 
-        var rawLeaves = collectLeaves(tree).toMutableList()
-
-        // Trim corner bands AND snap loose internal margins so floating blocks hug their true silhouettes
+        val rawLeaves = collectLeaves(tree)
         val snappedLeaves = rawLeaves.map { box ->
             val trimmed = trimAsymmetricBand(box, gw, gh, salience)
             snapBoxToActiveCore(trimmed, gw, gh, salience)
         }
 
-        // Enforce minimum readable block width (prevents tiny slivers like "Visu-al")
         val gutterNorm = 0.015f
         val spacedLeaves = snappedLeaves.map { box ->
             val l = (box.left + gutterNorm * 0.5f).coerceIn(innerL, innerR - 0.16f)
@@ -949,29 +1155,414 @@ object GridAnalysisEngine {
             RectFNorm(l, t, r, b)
         }.take(detailLevel.maxBlocks)
 
-        // Extract rich per-block pixel & scanline periodicity statistics
         val featureList = spacedLeaves.map { box ->
             computeBlockFeatures(box, spacedLeaves, gw, gh, salience, textMap, photoMap, cellR, cellG, cellB)
         }
 
-        val assignedBlocks = assignPosterRoles(featureList)
-        val orderedBlocks = sortReadingOrder(assignedBlocks)
+        val initialBlocks = assignPosterRoles(featureList)
+        return matchAndSnapArchetype(initialBlocks, detailLevel, hasOcr = false)
+    }
 
-        val flowStr = orderedBlocks
+    /**
+     * Option 1 Core: Assigns precise typographic roles from OCR glyph heights & positions,
+     * subtracts all text rectangles from the visual map, and isolates Visual Hook + Foreground.
+     */
+    private fun extractHybridOcrBlocks(
+        recognizedTexts: List<RecognizedTextRegion>,
+        gw: Int,
+        gh: Int,
+        salience: FloatArray,
+        photoMap: FloatArray,
+        sat: FloatArray,
+        detailLevel: AnalysisDetailLevel,
+    ): List<PosterBlock> {
+        // 1. Build Text-Subtracted Visual Saliency Map
+        val visualMask = FloatArray(gw * gh)
+        val maxP = photoMap.maxOrNull()?.coerceAtLeast(0.01f) ?: 1f
+
+        for (gy in 0 until gh) {
+            val ny = (gy + 0.5f) / gh
+            val centerYBoost = 1.15f - abs(ny - 0.50f) * 0.45f
+            for (gx in 0 until gw) {
+                val nx = (gx + 0.5f) / gw
+                val centerXBoost = 1.10f - abs(nx - 0.50f) * 0.35f
+                val insideText = recognizedTexts.any { txt ->
+                    nx in (txt.left - 0.012f)..(txt.right + 0.012f) &&
+                        ny in (txt.top - 0.012f)..(txt.bottom + 0.012f)
+                }
+                val i = gy * gw + gx
+                visualMask[i] = if (insideText) {
+                    0f
+                } else {
+                    val photoNorm = (photoMap[i] / maxP).coerceIn(0f, 1f)
+                    ((photoNorm * 0.62f + salience[i] * 0.42f + sat[i] * 0.25f) * centerYBoost * centerXBoost)
+                        .coerceIn(0f, 1f)
+                }
+            }
+        }
+
+        // 2. Find primary Visual Hook bounding box inside Text-Subtracted map
+        val blocks = mutableListOf<PosterBlock>()
+        var nextId = 1
+
+        val visualCandidates = extractVisualRegionsFromMask(visualMask, gw, gh)
+        val primaryHook = visualCandidates.maxByOrNull { it.area }
+
+        // 3. Classify OCR text regions by true character height, keywords, and geometry
+        val maxGlyphH = recognizedTexts.maxOfOrNull { it.medianLineHeightNorm } ?: 0.05f
+        var headlineIdx = -1
+        var bestHeadScore = -1f
+        recognizedTexts.forEachIndexed { idx, txt ->
+            // Display headlines have tallest lines & punchy display length
+            val words = txt.text.split(Regex("\\s+")).size
+            val wordFactor = if (words <= 10) 1.25f else 0.72f
+            val scaleFactor = txt.medianLineHeightNorm / max(0.005f, maxGlyphH)
+            val areaFactor = (txt.width * txt.height).coerceIn(0.01f, 0.25f)
+            val score = scaleFactor * 2.2f * wordFactor + areaFactor * 2.0f + (if (txt.top < 0.45f) 0.35f else 0f)
+            if (score > bestHeadScore) {
+                bestHeadScore = score
+                headlineIdx = idx
+            }
+        }
+
+        val headRegion = recognizedTexts.getOrNull(headlineIdx)
+        var assignedLogo = false
+        var assignedSubhead = false
+
+        recognizedTexts.forEachIndexed { idx, txt ->
+            val lower = txt.text.lowercase()
+            val words = lower.split(Regex("\\s+")).filter { it.isNotBlank() }
+            val isCtaText = words.size <= 4 && CTA_KEYWORDS.any { lower.contains(it) }
+            val isCompactCorner = (txt.centerY < 0.20f || txt.centerY > 0.80f) &&
+                txt.width < 0.50f && words.size <= 5 && txt.height < 0.14f
+            val isSideRail = txt.width < 0.38f && txt.height > 0.18f && idx != headlineIdx
+            val isSubheadCandidate = headRegion != null &&
+                idx != headlineIdx &&
+                txt.medianLineHeightNorm <= headRegion.medianLineHeightNorm * 0.85f &&
+                txt.width >= 0.32f &&
+                abs(txt.top - headRegion.bottom) < 0.14f &&
+                words.size <= 14
+
+            val role = when {
+                idx == headlineIdx -> PosterRole.HEADLINE
+                txt.centerY > 0.68f && (isCtaText || (txt.width < 0.48f && txt.height < 0.12f)) -> PosterRole.CTA
+                !assignedLogo && isCompactCorner && txt.medianLineHeightNorm < maxGlyphH * 0.80f -> {
+                    assignedLogo = true
+                    PosterRole.LOGO
+                }
+                isSideRail -> PosterRole.DESCRIPTION
+                !assignedSubhead && isSubheadCandidate -> {
+                    assignedSubhead = true
+                    PosterRole.SUBHEADLINE
+                }
+                else -> PosterRole.DESCRIPTION
+            }
+
+            // Ensure readable minimum wireframe width >= 0.16f around center
+            val l = (txt.left - 0.015f).coerceIn(0.04f, 0.80f)
+            val r = (txt.right + 0.015f).coerceIn(l + 0.16f, 0.96f)
+            val t = (txt.top - 0.010f).coerceIn(0.04f, 0.89f)
+            val b = (txt.bottom + 0.010f).coerceIn(t + 0.065f, 0.96f)
+
+            blocks += PosterBlock(
+                id = nextId++,
+                left = l,
+                top = t,
+                right = r,
+                bottom = b,
+                role = role,
+                textDensity = 0.88f,
+                visualRichness = 0.12f,
+            )
+        }
+
+        // Add primary Visual Hook adjusted cleanly around text blocks
+        if (primaryHook != null && primaryHook.area >= 0.06f) {
+            val l = primaryHook.left.coerceIn(0.04f, 0.78f)
+            val r = primaryHook.right.coerceIn(l + 0.22f, 0.96f)
+            val t = primaryHook.top.coerceIn(0.04f, 0.76f)
+            val b = primaryHook.bottom.coerceIn(t + 0.18f, 0.96f)
+            blocks += PosterBlock(
+                id = nextId++,
+                left = l,
+                top = t,
+                right = r,
+                bottom = b,
+                role = PosterRole.VISUAL_HOOK,
+                textDensity = 0.14f,
+                visualRichness = 0.90f,
+            )
+        } else {
+            // Compute complementary visual space inside canvas gaps not covered by OCR text
+            val fallbackVis = inferVisualGapRect(blocks)
+            blocks += PosterBlock(
+                id = nextId++,
+                left = fallbackVis.left,
+                top = fallbackVis.top,
+                right = fallbackVis.right,
+                bottom = fallbackVis.bottom,
+                role = PosterRole.VISUAL_HOOK,
+                textDensity = 0.18f,
+                visualRichness = 0.82f,
+            )
+        }
+
+        // Optional lower Foreground strip for complex flyers in Balanced/Detailed modes
+        if (detailLevel != AnalysisDetailLevel.SIMPLE && visualCandidates.size >= 2) {
+            val secondary = visualCandidates
+                .filter { it != primaryHook && it.top > (primaryHook?.bottom ?: 0.6f) - 0.03f && it.width > 0.45f && it.area >= 0.07f }
+                .maxByOrNull { it.area }
+            if (secondary != null) {
+                blocks += PosterBlock(
+                    id = nextId++,
+                    left = secondary.left.coerceIn(0.04f, 0.40f),
+                    top = secondary.top.coerceIn(0.68f, 0.88f),
+                    right = secondary.right.coerceIn(0.55f, 0.96f),
+                    bottom = secondary.bottom.coerceIn(0.78f, 0.96f),
+                    role = PosterRole.FOREGROUND,
+                    textDensity = 0.15f,
+                    visualRichness = 0.85f,
+                )
+            }
+        }
+
+        return resolveNonOverlappingBoxes(blocks).take(detailLevel.maxBlocks)
+    }
+
+    private fun extractVisualRegionsFromMask(
+        visualMask: FloatArray,
+        gw: Int,
+        gh: Int,
+    ): List<RectFNorm> {
+        val meanV = visualMask.average().toFloat()
+        val maxV = visualMask.maxOrNull() ?: 0f
+        if (maxV < 0.12f) return emptyList()
+
+        val thresh = max(0.16f, meanV * 1.12f)
+        val rowEnergy = FloatArray(gh)
+        for (gy in 0 until gh) {
+            var cnt = 0f
+            for (gx in 0 until gw) {
+                val v = visualMask[gy * gw + gx]
+                if (v > thresh) cnt += v
+            }
+            rowEnergy[gy] = cnt / gw
+        }
+
+        // Segment contiguous active vertical visual bands
+        val bands = mutableListOf<IntRange>()
+        var inBand = false
+        var startY = 0
+        val bandThresh = (rowEnergy.maxOrNull() ?: 0f) * 0.24f
+        for (gy in 0 until gh) {
+            val act = rowEnergy[gy] > bandThresh
+            if (act && !inBand) {
+                startY = gy
+                inBand = true
+            } else if (!act && inBand) {
+                if (gy - startY >= (gh * 0.14f).roundToInt()) {
+                    bands.add(startY until gy)
+                }
+                inBand = false
+            }
+        }
+        if (inBand && gh - startY >= (gh * 0.14f).roundToInt()) {
+            bands.add(startY until gh)
+        }
+
+        if (bands.isEmpty()) return emptyList()
+
+        // Find tight horizontal core inside each active band
+        return bands.mapNotNull { yRange ->
+            val colEnergy = FloatArray(gw)
+            for (gx in 0 until gw) {
+                var sum = 0f
+                for (gy in yRange) sum += visualMask[gy * gw + gx]
+                colEnergy[gx] = sum / max(1, yRange.last - yRange.first + 1)
+            }
+            val colPeak = colEnergy.maxOrNull() ?: 0f
+            if (colPeak <= 0.05f) return@mapNotNull null
+            val colCut = colPeak * 0.26f
+            var x0 = 0
+            while (x0 < gw - 1 && colEnergy[x0] < colCut) x0++
+            var x1 = gw - 1
+            while (x1 > x0 && colEnergy[x1] < colCut) x1--
+
+            val rect = RectFNorm(
+                left = (x0.toFloat() / gw).coerceIn(0.05f, 0.78f),
+                top = (yRange.first.toFloat() / gh).coerceIn(0.05f, 0.80f),
+                right = ((x1 + 1).toFloat() / gw).coerceIn(0.22f, 0.95f),
+                bottom = ((yRange.last + 1).toFloat() / gh).coerceIn(0.20f, 0.95f),
+            )
+            if (rect.width >= 0.20f && rect.height >= 0.16f) rect else null
+        }
+    }
+
+    private fun inferVisualGapRect(textBlocks: List<PosterBlock>): RectFNorm {
+        val topOccupied = textBlocks.filter { it.centerY < 0.35f }.maxOfOrNull { it.bottom } ?: 0.20f
+        val botOccupied = textBlocks.filter { it.centerY > 0.68f }.minOfOrNull { it.top } ?: 0.84f
+        val top = (topOccupied + 0.03f).coerceIn(0.08f, 0.50f)
+        val bot = (botOccupied - 0.03f).coerceIn(top + 0.25f, 0.92f)
+        return RectFNorm(0.10f, top, 0.90f, bot)
+    }
+
+    /**
+     * Ensures OCR text blocks and visual blocks never clutter/overlap cleanly in schematic view:
+     * shrinks Visual Hook boundaries cleanly outside intersecting text strips.
+     */
+    private fun resolveNonOverlappingBoxes(rawBlocks: List<PosterBlock>): List<PosterBlock> {
+        val texts = rawBlocks.filter { it.role != PosterRole.VISUAL_HOOK && it.role != PosterRole.FOREGROUND }.toMutableList()
+        val visuals = rawBlocks.filter { it.role == PosterRole.VISUAL_HOOK || it.role == PosterRole.FOREGROUND }
+
+        val adjusted = mutableListOf<PosterBlock>()
+        adjusted.addAll(texts)
+
+        for (v in visuals) {
+            var cur = v
+            for (t in texts) {
+                val ox = min(cur.right, t.right) - max(cur.left, t.left)
+                val oy = min(cur.bottom, t.bottom) - max(cur.top, t.top)
+                if (ox > 0.03f && oy > 0.02f) {
+                    // Push visual edge along axis that keeps largest remaining visual area
+                    val pushTop = if (t.centerY < cur.centerY && t.bottom + 0.015f < cur.bottom - 0.16f) {
+                        cur.copy(top = t.bottom + 0.015f)
+                    } else null
+                    val pushBot = if (t.centerY > cur.centerY && t.top - 0.015f > cur.top + 0.16f) {
+                        cur.copy(bottom = t.top - 0.015f)
+                    } else null
+                    val pushLeft = if (t.centerX < cur.centerX && t.right + 0.015f < cur.right - 0.22f) {
+                        cur.copy(left = t.right + 0.015f)
+                    } else null
+                    val pushRight = if (t.centerX > cur.centerX && t.left - 0.015f > cur.left + 0.22f) {
+                        cur.copy(right = t.left - 0.015f)
+                    } else null
+
+                    cur = listOfNotNull(pushTop, pushBot, pushLeft, pushRight)
+                        .maxByOrNull { it.area }
+                        ?: cur
+                }
+            }
+            adjusted.add(cur)
+        }
+
+        // Deduplicate/clamp any overlapping text blocks gently on vertical axis
+        val finalBlocks = adjusted.sortedBy { it.top }.toMutableList()
+        for (i in 0 until finalBlocks.size) {
+            for (j in i + 1 until finalBlocks.size) {
+                val a = finalBlocks[i]
+                val b = finalBlocks[j]
+                val ox = min(a.right, b.right) - max(a.left, b.left)
+                val oy = min(a.bottom, b.bottom) - max(a.top, b.top)
+                if (ox > 0.02f && oy > 0.005f) {
+                    val midY = (a.bottom + b.top) * 0.5f
+                    if (midY - a.top >= 0.055f && b.bottom - midY >= 0.055f) {
+                        finalBlocks[i] = a.copy(bottom = midY - 0.008f)
+                        finalBlocks[j] = b.copy(top = midY + 0.008f)
+                    }
+                }
+            }
+        }
+        return finalBlocks
+    }
+
+    /**
+     * Option 3: Canonical Poster Archetype Matcher & Edge Snapper.
+     * Classifies the poster against 7 canonical design archetypes, aligns shared column/row
+     * margins, trims excess blocks according to DetailLevel, and compiles the LayoutNode tree.
+     */
+    private fun matchAndSnapArchetype(
+        blocks: List<PosterBlock>,
+        detailLevel: AnalysisDetailLevel,
+        hasOcr: Boolean,
+    ): ExtractedAnatomy {
+        val working = blocks.toMutableList()
+
+        val head = working.firstOrNull { it.role == PosterRole.HEADLINE }
+        val hook = working.firstOrNull { it.role == PosterRole.VISUAL_HOOK }
+        val copyBlocks = working.filter { it.role == PosterRole.DESCRIPTION }
+
+        val hasSideRail = copyBlocks.any { it.width < 0.42f && it.height > 0.20f }
+        val twoSideRails = copyBlocks.count { it.width < 0.38f && it.height > 0.20f } >= 2
+        val zigZagCount = working.count { it.displayLabel == "Visual" }
+        val hasForeground = working.any { it.role == PosterRole.FOREGROUND || it.role == PosterRole.FRAMING }
+
+        val archetype = when {
+            zigZagCount >= 2 -> PosterArchetype.ALTERNATING_Z
+            twoSideRails -> PosterArchetype.THREE_COL_FRAMED
+            hasForeground && working.size >= 4 -> PosterArchetype.FOREGROUND_STAGE
+            hasSideRail -> PosterArchetype.EDITORIAL_RAIL
+            head != null && hook != null && head.centerY > hook.centerY + 0.08f -> PosterArchetype.VISUAL_FIRST
+            working.size <= 3 && !hasForeground -> PosterArchetype.MINIMAL_HERO
+            else -> PosterArchetype.STACKED_HERO
+        }
+
+        // Canonical margin/gutter edge snapping so aligned columns & bars snap cleanly
+        val globalLeft = working.minOfOrNull { it.left }?.coerceIn(0.05f, 0.12f) ?: 0.06f
+        val globalRight = working.maxOfOrNull { it.right }?.coerceIn(0.88f, 0.95f) ?: 0.94f
+
+        val snapped = working.map { blk ->
+            var l = blk.left
+            var r = blk.right
+            if (abs(l - globalLeft) < 0.045f) l = globalLeft
+            if (abs(r - globalRight) < 0.045f) r = globalRight
+            // Ensure minimum readable width >= 0.16f even after snap
+            if (r - l < 0.16f) {
+                if (l > 0.5f) l = (r - 0.16f).coerceAtLeast(globalLeft) else r = (l + 0.16f).coerceAtMost(globalRight)
+            }
+            blk.copy(left = l, right = r)
+        }.take(detailLevel.maxBlocks)
+
+        val ordered = sortReadingOrder(snapped)
+        val flowStr = ordered
             .distinctBy { it.role to it.readingOrder }
             .joinToString(" -> ") { it.displayLabel }
 
-        val patternTitle = classifyCompositionPattern(orderedBlocks)
-        val hookPct = orderedBlocks.firstOrNull { it.role == PosterRole.VISUAL_HOOK }?.coveragePercent ?: 35
-        val designNote = buildDesignNote(orderedBlocks, hookPct, patternTitle)
-        val layoutNode = convertTreeToLayoutNode(tree)
+        val hookPct = ordered.firstOrNull { it.role == PosterRole.VISUAL_HOOK }?.coveragePercent ?: 38
+        val sourceTag = if (hasOcr) "OCR text + visual saliency" else "Visual segmentation"
+        val note = "${archetype.summary} ($sourceTag; Visual Hook ~$hookPct% of frame across ${ordered.size} zones.)"
 
         return ExtractedAnatomy(
-            blocks = orderedBlocks,
-            patternTitle = patternTitle,
+            blocks = ordered,
+            archetype = archetype,
             hierarchyFlow = flowStr,
-            designNote = designNote,
-            layoutNode = layoutNode,
+            designNote = note,
+            layoutNode = buildLayoutNodeFromBlocks(ordered),
+            usedOcr = hasOcr,
+        )
+    }
+
+    private fun buildLayoutNodeFromBlocks(blocks: List<PosterBlock>): LayoutEngine.LayoutNode {
+        if (blocks.isEmpty()) {
+            return LayoutEngine.LayoutNode.Split("h", listOf(1.0), null, null)
+        }
+        // Group blocks by vertical tiers so Panel Layouts renders a faithful structural split
+        val sorted = blocks.sortedWith(compareBy<PosterBlock> { it.top }.thenBy { it.left })
+        val tiers = mutableListOf<MutableList<PosterBlock>>()
+        for (b in sorted) {
+            val existing = tiers.lastOrNull()
+            if (existing != null && min(existing.maxOf { it.bottom }, b.bottom) - max(existing.minOf { it.top }, b.top) > b.height * 0.45f) {
+                existing.add(b)
+            } else {
+                tiers.add(mutableListOf(b))
+            }
+        }
+        if (tiers.size == 1) {
+            val cols = tiers.first().sortedBy { it.left }
+            if (cols.size == 1) return LayoutEngine.LayoutNode.Split("h", listOf(1.0), null, null)
+            return LayoutEngine.LayoutNode.Split("v", cols.map { max(0.15, it.width.toDouble()) }, null, null)
+        }
+        val rowRatios = tiers.map { tier ->
+            max(0.15, (tier.maxOf { it.bottom } - tier.minOf { it.top }).toDouble())
+        }
+        val rowChildren = tiers.map { tier ->
+            if (tier.size <= 1) null
+            else LayoutEngine.LayoutNode.Split("v", tier.sortedBy { it.left }.map { max(0.15, it.width.toDouble()) }, null, null)
+        }
+        return LayoutEngine.LayoutNode.Split(
+            direction = "h",
+            ratios = rowRatios,
+            slants = null,
+            children = if (rowChildren.all { it == null }) null else rowChildren
         )
     }
 
@@ -1053,7 +1644,6 @@ object GridAnalysisEngine {
             } else null
         } else null
 
-        // Check for 3-column symmetric flanking ([Description | Visual Hook | Description])
         val threeColSplit = if (rect.width >= 0.72f && rect.height >= 0.28f && spanW >= 24) {
             findThreeWayCut(colSal)
         } else null
@@ -1269,10 +1859,6 @@ object GridAnalysisEngine {
         }
     }
 
-    /**
-     * Gently tightens any side of a leaf box that contains broad empty padding (>26%)
-     * so floating subjects, logos, and buttons match their real visual footprint.
-     */
     private fun snapBoxToActiveCore(
         box: RectFNorm,
         gw: Int,
@@ -1322,10 +1908,10 @@ object GridAnalysisEngine {
         while (rightTrim > sw * 2 / 3 && colE[rightTrim] < ct) rightTrim--
 
         val newL = if (leftTrim.toFloat() / sw > 0.14f) {
-            (box.left + box.width * (leftTrim.toFloat() / sw * 0.72f)).coerceAtMost(box.right - 0.14f)
+            (box.left + box.width * (leftTrim.toFloat() / sw * 0.72f)).coerceAtMost(box.right - 0.16f)
         } else box.left
         val newR = if ((sw - 1 - rightTrim).toFloat() / sw > 0.14f) {
-            (box.right - box.width * ((sw - 1 - rightTrim).toFloat() / sw * 0.72f)).coerceAtLeast(newL + 0.14f)
+            (box.right - box.width * ((sw - 1 - rightTrim).toFloat() / sw * 0.72f)).coerceAtLeast(newL + 0.16f)
         } else box.right
         val newT = if (topTrim.toFloat() / sh > 0.16f) {
             (box.top + box.height * (topTrim.toFloat() / sh * 0.72f)).coerceAtMost(box.bottom - 0.09f)
@@ -1382,10 +1968,8 @@ object GridAnalysisEngine {
         val avgS = sumS / max(1, count)
         val avgT = (sumT / max(1, count)).coerceIn(0f, 1.5f)
         val avgP = (sumP / max(1, count)).coerceIn(0f, 1.5f)
-
         val colorDiversity = (distinctBins.size.toFloat() / 24f).coerceIn(0f, 1f)
 
-        // Inter-line rhythm periodicity separates multi-line typography from solid pictorial areas
         val meanRowT = rowText.average().toFloat()
         var activeRows = 0
         var runLengths = 0
@@ -1443,7 +2027,6 @@ object GridAnalysisEngine {
         val roles = Array<PosterRole?>(features.size) { null }
         val customLabels = Array<String?>(features.size) { null }
 
-        // 1. Visual Hook: highest visual centerpiece (large area + visual richness + chromatic variety + center focus)
         var bestHookIdx = -1
         var bestHookScore = -1f
         features.forEachIndexed { i, f ->
@@ -1464,7 +2047,6 @@ object GridAnalysisEngine {
         val pairedRowCount = features.count { !it.isSingleColumnBand && it.rect.height in 0.13f..0.34f }
         val isAlternatingGrid = pairedRowCount >= 4 && features.size >= 5
 
-        // 2. Headline: strongest typographic prominence + stroke scale
         var bestHeadlineIdx = -1
         var bestHeadlineScore = -1f
         features.forEachIndexed { i, f ->
@@ -1487,7 +2069,6 @@ object GridAnalysisEngine {
             roles[bestHeadlineIdx] = PosterRole.HEADLINE
         }
 
-        // Handle Z-pattern alternating splits (e.g., Headline | Visual / Visual | Headline)
         if (isAlternatingGrid) {
             features.forEachIndexed { i, f ->
                 if (roles[i] != null) return@forEachIndexed
@@ -1502,7 +2083,6 @@ object GridAnalysisEngine {
             }
         }
 
-        // 3. Logo: small corner/header badge
         features.forEachIndexed { i, f ->
             if (roles[i] != null) return@forEachIndexed
             val cy = (f.rect.top + f.rect.bottom) * 0.5f
@@ -1515,7 +2095,6 @@ object GridAnalysisEngine {
             }
         }
 
-        // 4. CTA: compact badge / QR / button zone at lower region
         features.forEachIndexed { i, f ->
             if (roles[i] != null) return@forEachIndexed
             val cy = (f.rect.top + f.rect.bottom) * 0.5f
@@ -1524,7 +2103,6 @@ object GridAnalysisEngine {
             }
         }
 
-        // 5. Subheadline, Side-Rail Description, Foreground, Framing
         val headlineFeature = features.getOrNull(bestHeadlineIdx)
         val headlineBottom = headlineFeature?.rect?.bottom ?: 0.30f
         val headlineStroke = headlineFeature?.peakStrokeHeight ?: 0.05f
@@ -1574,75 +2152,10 @@ object GridAnalysisEngine {
         }
     }
 
-    private fun classifyCompositionPattern(blocks: List<PosterBlock>): String {
-        val hasSideRail = blocks.any { it.width < 0.42f && it.height > 0.25f }
-        val twoSideRails = blocks.count { it.width < 0.36f && it.height > 0.24f } >= 2
-        val zigZagCount = blocks.count { it.displayLabel == "Visual" }
-        val head = blocks.firstOrNull { it.role == PosterRole.HEADLINE }
-        val hook = blocks.firstOrNull { it.role == PosterRole.VISUAL_HOOK }
-
-        return when {
-            zigZagCount >= 2 -> "Alternating Z-Pattern Grid"
-            twoSideRails -> "3-Column Framed Poster"
-            hasSideRail -> "Editorial Rail + Hero Visual"
-            head != null && hook != null && head.centerY > hook.centerY -> "Visual First + Bottom Headline"
-            blocks.any { it.role == PosterRole.LOGO } -> "Branded Stacked Hierarchy"
-            else -> "Top Headline + Focal Hero"
-        }
-    }
-
-    private fun buildDesignNote(
-        blocks: List<PosterBlock>,
-        hookPct: Int,
-        patternTitle: String,
-    ): String {
-        val hasCta = blocks.any { it.role == PosterRole.CTA }
-        val hasDesc = blocks.any { it.role == PosterRole.DESCRIPTION }
-        val parts = mutableListOf<String>()
-        parts += "$patternTitle across ${blocks.size} structural zones."
-        parts += "Visual Hook commands ~$hookPct% of the frame."
-        if (hasDesc && hasCta) {
-            parts += "Copy and CTA guide the eye cleanly from scan to action."
-        } else if (hasDesc) {
-            parts += "Supporting Description balances the focal mass cleanly."
-        }
-        return parts.joinToString(" ")
-    }
-
     private fun collectLeaves(node: AnatomyTree): List<RectFNorm> {
         return when (node) {
             is AnatomyTree.Leaf -> listOf(node.rect)
             is AnatomyTree.Split -> node.children.flatMap { collectLeaves(it) }
         }
-    }
-
-    private fun convertTreeToLayoutNode(tree: AnatomyTree): LayoutEngine.LayoutNode {
-        return when (tree) {
-            is AnatomyTree.Leaf -> LayoutEngine.LayoutNode.Split("h", listOf(1.0), null, null)
-            is AnatomyTree.Split -> {
-                val safeRatios = tree.ratios.map { max(0.15, it) }
-                val childNodes = tree.children.map { child ->
-                    when (child) {
-                        is AnatomyTree.Leaf -> null
-                        is AnatomyTree.Split -> convertTreeToLayoutNode(child)
-                    }
-                }
-                LayoutEngine.LayoutNode.Split(
-                    direction = tree.direction,
-                    ratios = safeRatios,
-                    slants = null,
-                    children = if (childNodes.all { it == null }) null else childNodes
-                )
-            }
-        }
-    }
-
-    private fun buildLayoutNodeFromLeaves(leaves: List<RectFNorm>): LayoutEngine.LayoutNode {
-        return LayoutEngine.LayoutNode.Split(
-            direction = "h",
-            ratios = leaves.map { max(0.15, it.height.toDouble()) },
-            slants = null,
-            children = null
-        )
     }
 }
