@@ -24,6 +24,29 @@ object WhatsNewRegistry {
 
     val RELEASES = listOf(
         ReleaseNote(
+            versionCode = 11,
+            versionName = "2.0.4-beta",
+            releaseDate = "December 2026",
+            headline = "Palettez Beta v2.0.4: Unified OCR-Guided XY-Cut Layout Accuracy Fix!",
+            items = listOf(
+                ReleaseItem(
+                    title = "Fused OCR + Structural XY-Cut Engine",
+                    description = "Fixed the v2.0.3-beta layout regression by feeding offline OCR typography signals directly into structural XY-Cut segmentation with cut protection around intact text blocks.",
+                    tag = ChangeTag.New
+                ),
+                ReleaseItem(
+                    title = "Stylized Headline & Visual Hook Preservation",
+                    description = "Stylized display titles missed by OCR remain Headline anchors, while printed product labels inside hero photography stay part of Visual Hook.",
+                    tag = ChangeTag.Improved
+                ),
+                ReleaseItem(
+                    title = "Dual-Gutter 3-Column Archetype Guard",
+                    description = "Required authentic gutter valleys on both flanking sides of Visual Hook before matching 3-Column Framed layouts so single hero images stay intact.",
+                    tag = ChangeTag.Fixed
+                )
+            )
+        ),
+        ReleaseNote(
             versionCode = 10,
             versionName = "2.0.3-beta",
             releaseDate = "December 2026",

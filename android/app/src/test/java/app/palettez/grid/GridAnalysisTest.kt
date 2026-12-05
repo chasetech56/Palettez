@@ -686,4 +686,64 @@ class GridAnalysisTest {
 
         assertEquals(PosterArchetype.VISUAL_FIRST, res.matchedArchetype)
     }
+
+    /**
+     * Requirement GA-15:
+     * Regression guard for partially missed OCR (e.g. stylized display headline + product label):
+     * Visual XY-Cut still captures the stylized top Headline and large central Visual Hook
+     * without letting small embedded product text drop or steal Visual Hook.
+     */
+    @Test
+    fun GA15_stylizedHeadlineMissedByOcrWithSmallProductLabelPreservesHookAndHeadline() {
+        val w = 180
+        val h = 240
+        val pixels = IntArray(w * h) { 0xFFFCF7EE.toInt() }
+
+        // Large stylized top Headline (thick bold strokes, omitted from OCR intentionally)
+        for (y in 18 until 56) {
+            for (x in 16 until 164) {
+                val boldBar = ((x / 8) + (y / 10)) % 2 == 0
+                pixels[y * w + x] = if (boldBar) 0xFF151515.toInt() else 0xFFFCF7EE.toInt()
+            }
+        }
+
+        // Giant colorful Visual Hook in center containing a small printed product label
+        for (y in 72 until 182) {
+            for (x in 24 until 156) {
+                val r = (190 + ((x * 2) % 60)).coerceIn(0, 255)
+                val g = (80 + ((y * 3) % 120)).coerceIn(0, 255)
+                pixels[y * w + x] = (0xFF shl 24) or (r shl 16) or (g shl 8) or 45
+            }
+        }
+
+        // Small bottom body caption
+        for (y in 200 until 224) {
+            for (x in 20 until 160) {
+                val thinLine = (y % 4 == 0) && ((x / 3) % 2 == 0)
+                pixels[y * w + x] = if (thinLine) 0xFF333333.toInt() else 0xFFFCF7EE.toInt()
+            }
+        }
+
+        // OCR only detected the tiny product bottle label and the small bottom caption (missed stylized title)
+        val partialOcr = listOf(
+            RecognizedTextRegion(0.38f, 0.44f, 0.62f, 0.50f, "FRESH", 1, 0.022f),
+            RecognizedTextRegion(0.12f, 0.84f, 0.88f, 0.93f, "Cold pressed fruit drink available now in stores", 2, 0.016f),
+        )
+
+        val result = GridAnalysisEngine.analyzePixels(
+            origW = 1080,
+            origH = 1440,
+            sampleW = w,
+            sampleH = h,
+            pixels = pixels,
+            detailLevel = AnalysisDetailLevel.BALANCED,
+            recognizedTexts = partialOcr
+        )
+
+        val hook = result.detectedBlocks.firstOrNull { it.role == PosterRole.VISUAL_HOOK }
+        val head = result.detectedBlocks.firstOrNull { it.role == PosterRole.HEADLINE }
+
+        assertTrue("Visual Hook must not be dropped", hook != null && hook.area >= 0.18f)
+        assertTrue("Top stylized Headline must still be detected as Headline", head != null && head.centerY < 0.40f)
+    }
 }

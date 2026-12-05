@@ -1,13 +1,13 @@
 {
-  "versionCode": 10,
-  "versionName": "2.0.3-beta",
-  "downloadUrl": "https://chasetech56.github.io/Palettez/releases/palettez-v2.0.3-beta.apk",
+  "versionCode": 11,
+  "versionName": "2.0.4-beta",
+  "downloadUrl": "https://chasetech56.github.io/Palettez/releases/palettez-v2.0.4-beta.apk",
   "homepageUrl": "https://chasetech56.github.io/Palettez/",
-  "sha256": "b7787a79f89e94af4d9789a20be794ea1e12c41cbca6535174a2a51b1ca627d7",
+  "sha256": "4687dba5cfddb3ebcc8cfc2c7aed0b96e0826dd9724bad8adcaace4c8ec8ae44",
   "releaseNotes": [
-    "Two build options live on the homepage: Download Most Stable (v1.2.3) or Beta v2.0.3 (v2.0.3-beta)",
-    "Bundled On-Device Offline OCR + Text-Subtracted Saliency cleanly isolates Headline, Subheadline, Logo, CTA, Copy & Visual Hook",
-    "Canonical Archetype Matching scores 7 layout styles (Stacked Hero, Visual-First, Editorial Rail, 3-Col Framed, Z-Grid, Foreground Stage, Minimal)",
+    "Two build options live on the homepage: Download Most Stable (v1.2.3) or Beta v2.0.4 (v2.0.4-beta)",
+    "Fixed v2.0.3-beta Accuracy: Unified OCR-guided XY-Cut keeps stylized Headlines & Visual Hooks intact without slot drops",
+    "Added mid-text cut protection, dual-gutter 3-column guard, and original Palettez schematic shapes & themes",
     "Includes all 2.0 features: Palette of the Day (30 presets), Font of the Day, Fontshare, Fontsource & Local Fonts"
   ],
   "stable": {
@@ -24,15 +24,15 @@
     ]
   },
   "beta": {
-    "versionCode": 10,
-    "versionName": "2.0.3-beta",
-    "downloadUrl": "https://chasetech56.github.io/Palettez/releases/palettez-v2.0.3-beta.apk",
+    "versionCode": 11,
+    "versionName": "2.0.4-beta",
+    "downloadUrl": "https://chasetech56.github.io/Palettez/releases/palettez-v2.0.4-beta.apk",
     "homepageUrl": "https://chasetech56.github.io/Palettez/",
-    "sha256": "b7787a79f89e94af4d9789a20be794ea1e12c41cbca6535174a2a51b1ca627d7",
+    "sha256": "4687dba5cfddb3ebcc8cfc2c7aed0b96e0826dd9724bad8adcaace4c8ec8ae44",
     "releaseNotes": [
-      "On-Device Offline OCR Engine: Bundled ML Kit Latin model extracts true text bounds & glyph heights with zero network calls",
-      "Text-Subtracted Subject Saliency: Strips recognized text zones before segmenting Visual Hook & Foreground over full-bleed photos",
-      "7 Canonical Layout Archetypes + Palettez Original Schematic Shapes & Themes (Poster Palette, Palettez Bold, Studio Mono)",
+      "Fused OCR + Structural XY-Cut: Combines offline ML Kit typography metrics with XY-Cut boundaries & cut protection around intact text blocks",
+      "Stylized Headline & Visual Hook Fix: Printed product labels inside photos stay Visual Hook, while stylized display titles remain Headlines",
+      "Dual-Gutter 3-Column Guard + Palettez Original Schematic Shapes & Themes (Poster Palette, Palettez Bold, Studio Mono)",
       "Includes all 2.0 Beta features: Palette of the Day & 30 Presets, Font of the Day, Fontshare, Fontsource, Indie Foundries & Local Font Import"
     ]
   }
