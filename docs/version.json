@@ -1,39 +1,39 @@
 {
-  "versionCode": 11,
-  "versionName": "2.0.4-beta",
-  "downloadUrl": "https://chasetech56.github.io/Palettez/releases/palettez-v2.0.4-beta.apk",
+  "versionCode": 12,
+  "versionName": "2.0.5-beta",
+  "downloadUrl": "https://chasetech56.github.io/Palettez/releases/palettez-v2.0.5-beta.apk",
   "homepageUrl": "https://chasetech56.github.io/Palettez/",
-  "sha256": "4687dba5cfddb3ebcc8cfc2c7aed0b96e0826dd9724bad8adcaace4c8ec8ae44",
+  "sha256": "7d8fe195bd63dac8c3e7208a203911bd1aa6f1cf9cacb50ebe829bea2fa52f44",
   "releaseNotes": [
-    "Two build options live on the homepage: Download Most Stable (v1.2.3) or Beta v2.0.4 (v2.0.4-beta)",
-    "Fixed v2.0.3-beta Accuracy: Unified OCR-guided XY-Cut keeps stylized Headlines & Visual Hooks intact without slot drops",
-    "Added mid-text cut protection, dual-gutter 3-column guard, and original Palettez schematic shapes & themes",
-    "Includes all 2.0 features: Palette of the Day (30 presets), Font of the Day, Fontshare, Fontsource & Local Fonts"
+    "Two build options live on the homepage: Download Most Stable (v1.2.4) or Beta v2.0.5 (v2.0.5-beta)",
+    "New Beta Settings & Onboarding Picker: toggle Poster Layout Detection, Font & Color of the Day, Font Pairing Studio, and individual Font Sources",
+    "Stability & Accuracy Fixes: protected 3-column headline splits, Grid persistence, locale-safe SVG exports, SAF fallbacks, and SFNT font import validation",
+    "Backported shared Grid persistence, system Back handling, locale, and export fixes to Stable v1.2.4"
   ],
   "stable": {
-    "versionCode": 6,
-    "versionName": "1.2.3",
-    "downloadUrl": "https://chasetech56.github.io/Palettez/releases/palettez-v1.2.3.apk",
+    "versionCode": 7,
+    "versionName": "1.2.4",
+    "downloadUrl": "https://chasetech56.github.io/Palettez/releases/palettez-v1.2.4.apk",
     "homepageUrl": "https://chasetech56.github.io/Palettez/",
-    "sha256": "0d1ead503e5ccb9830436657b796bcc736d6336ae03f50f94f368846199387d6",
+    "sha256": "21989a9dc7e81663d960bcd9ec13877922aac22d14e9fef44d9f6db260eaf14c",
     "releaseNotes": [
-      "Proven production build (recommended if you prefer non-beta stability)",
-      "Polished Exported Brand Cards: breathing room, dedicated footer row, and 1:1 scale bar",
-      "One-tap image clear button & direct color system role swatch selector strip",
-      "Custom canvas aspect ratio presets in Grid & async TTF bundling spinner"
+      "Fixed 'Remember my last grid' persistence across tabs, rotations, restarts, and backups",
+      "Added system Back navigation on Settings & Layout Editor and reset tab bar after image shares",
+      "Fixed comma-decimal SVG & decimal formatting on non-US locales and hardened SAF file writes",
+      "Moved recent thumbnail decoding off UI thread and guarded hex parsing, null assertions & font ZIP exports"
     ]
   },
   "beta": {
-    "versionCode": 11,
-    "versionName": "2.0.4-beta",
-    "downloadUrl": "https://chasetech56.github.io/Palettez/releases/palettez-v2.0.4-beta.apk",
+    "versionCode": 12,
+    "versionName": "2.0.5-beta",
+    "downloadUrl": "https://chasetech56.github.io/Palettez/releases/palettez-v2.0.5-beta.apk",
     "homepageUrl": "https://chasetech56.github.io/Palettez/",
-    "sha256": "4687dba5cfddb3ebcc8cfc2c7aed0b96e0826dd9724bad8adcaace4c8ec8ae44",
+    "sha256": "7d8fe195bd63dac8c3e7208a203911bd1aa6f1cf9cacb50ebe829bea2fa52f44",
     "releaseNotes": [
-      "Fused OCR + Structural XY-Cut: Combines offline ML Kit typography metrics with XY-Cut boundaries & cut protection around intact text blocks",
-      "Stylized Headline & Visual Hook Fix: Printed product labels inside photos stay Visual Hook, while stylized display titles remain Headlines",
-      "Dual-Gutter 3-Column Guard + Palettez Original Schematic Shapes & Themes (Poster Palette, Palettez Bold, Studio Mono)",
-      "Includes all 2.0 Beta features: Palette of the Day & 30 Presets, Font of the Day, Fontshare, Fontsource, Indie Foundries & Local Font Import"
+      "Customizable Beta Controls: toggle Poster Layout Detection, Font & Color of the Day, Font Pairing Studio, and choose active Font Sources in Settings",
+      "Guided Onboarding Step 4: choose which Beta features & font catalogs appear during fresh install setup with descriptions",
+      "Poster Recognition & Stability Fixes: 3-column wide-headline protection, single Logo/CTA bounds, ML Kit cancellation cleanup, SFNT validation & Fontshare URL fix",
+      "All Stable v1.2.4 fixes included: Grid persistence, system Back navigation, locale-safe SVG exports & SAF write fallbacks"
     ]
   }
 }

@@ -24,6 +24,34 @@ object WhatsNewRegistry {
 
     val RELEASES = listOf(
         ReleaseNote(
+            versionCode = 12,
+            versionName = "2.0.5-beta",
+            releaseDate = "December 2026",
+            headline = "Palettez Beta v2.0.5: Feature Controls, Onboarding Picker & Stability Fixes!",
+            items = listOf(
+                ReleaseItem(
+                    title = "Beta Feature Controls & Font Sources",
+                    description = "Choose which font libraries appear (Google Fonts, Fontshare, Fontsource, Indie Foundries, Local) and toggle Poster Detection, Daily Spotlights & Pairing Studio in Settings.",
+                    tag = ChangeTag.New
+                ),
+                ReleaseItem(
+                    title = "Guided Feature Selection Onboarding",
+                    description = "Fresh installs now include a dedicated onboarding step explaining each Beta tool and font catalog so you can tailor your workspace upfront.",
+                    tag = ChangeTag.New
+                ),
+                ReleaseItem(
+                    title = "3-Column Poster Guard & Reliability Fixes",
+                    description = "Protected wide headlines from 3-way column splits, tightened single Logo/CTA role matching, fixed locale SVG formatting, Grid persistence, Back navigation & SAF exports.",
+                    tag = ChangeTag.Fixed
+                ),
+                ReleaseItem(
+                    title = "Font Import Validation & Cache Sync",
+                    description = "Validated SFNT headers before importing local fonts, hardened Typeface loading, fixed Fontshare fallback URLs, and prevented empty/duplicate font ZIP bundles.",
+                    tag = ChangeTag.Improved
+                )
+            )
+        ),
+        ReleaseNote(
             versionCode = 11,
             versionName = "2.0.4-beta",
             releaseDate = "December 2026",
