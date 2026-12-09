@@ -443,7 +443,7 @@ object LayoutEngine {
                 layout.panelColors.getOrElse(item.panelIndex) { "#FFFFFF" }
             }
             val ptsStr = item.points.joinToString(" ") { p ->
-                "%.1f,%.1f".format(p.x, p.y)
+                String.format(java.util.Locale.US, "%.1f,%.1f", p.x, p.y)
             }
             val idAttr = if (item.kind == ItemKind.Ring) "class=\"inset-ring\"" else "id=\"panel-${item.panelIndex + 1}\""
             sb.append("    <polygon $idAttr points=\"$ptsStr\" fill=\"$color\" stroke=\"none\" />\n")

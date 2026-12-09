@@ -5,6 +5,7 @@ package app.palettez.grid
 import android.graphics.Bitmap
 import android.graphics.DashPathEffect
 import android.graphics.Paint
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
@@ -37,6 +38,7 @@ import androidx.compose.material.icons.outlined.DocumentScanner
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -99,6 +101,7 @@ val DEFAULT_GRID_COLORS = listOf(
 fun GridScreen(
     vm: GridViewModel,
     paletteColors: List<Int>,
+    rememberGrid: Boolean = true,
     onSubscreenChanged: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -116,14 +119,18 @@ fun GridScreen(
     var editingSeed by remember { mutableStateOf<Int?>(null) }
     var isEditingLayout by remember { mutableStateOf(false) }
 
-    androidx.compose.runtime.LaunchedEffect(isEditingLayout, modeIndex) {
+    BackHandler(enabled = modeIndex == 1 && isEditingLayout) {
+        isEditingLayout = false
+    }
+
+    LaunchedEffect(isEditingLayout, modeIndex) {
         onSubscreenChanged(modeIndex == 1 && isEditingLayout)
     }
 
     // Palette hex colors
     val paletteHexes = remember(paletteColors) {
         paletteColors.take(4).map { argb ->
-            String.format("#%06X", 0xFFFFFF and argb)
+            String.format(java.util.Locale.US, "#%06X", 0xFFFFFF and argb)
         }
     }
 
@@ -156,11 +163,19 @@ fun GridScreen(
         return
     }
 
-    // --- Columns Mode ---
-    var selectedPresetIndex by remember { mutableIntStateOf(0) }
-    var isCustomSize by remember { mutableStateOf(false) }
-    var customW by remember { mutableIntStateOf(1440) }
-    var customH by remember { mutableIntStateOf(900) }
+    // --- Columns Mode (backed by GridViewModel when rememberGrid is enabled) ---
+    val initialSpec = remember(vm.specVersion, rememberGrid) {
+        if (rememberGrid) vm.spec else GridSpec()
+    }
+    val initialPresetIdx = remember(initialSpec) {
+        CANVAS_PRESETS.indexOfFirst { it.width == initialSpec.width && it.height == initialSpec.height }
+    }
+    var selectedPresetIndex by remember(initialSpec) {
+        mutableIntStateOf(if (initialPresetIdx >= 0) initialPresetIdx else 0)
+    }
+    var isCustomSize by remember(initialSpec) { mutableStateOf(initialPresetIdx < 0) }
+    var customW by remember(initialSpec) { mutableIntStateOf(initialSpec.width) }
+    var customH by remember(initialSpec) { mutableIntStateOf(initialSpec.height) }
     var showCustomSizeDialog by remember { mutableStateOf(false) }
 
     val currentPreset = CANVAS_PRESETS[selectedPresetIndex]
@@ -168,17 +183,17 @@ fun GridScreen(
     val canvasH = if (isCustomSize) customH else currentPreset.height
 
     // Grid configuration steppers
-    var cols by remember { mutableIntStateOf(12) }
-    var rows by remember { mutableIntStateOf(0) }
-    var gutter by remember { mutableIntStateOf(20) }
-    var margin by remember { mutableIntStateOf(60) }
-    var baseline by remember { mutableIntStateOf(0) }
-    var fillOpacity by remember { mutableIntStateOf(15) } // %
+    var cols by remember(initialSpec) { mutableIntStateOf(initialSpec.columns) }
+    var rows by remember(initialSpec) { mutableIntStateOf(initialSpec.rows) }
+    var gutter by remember(initialSpec) { mutableIntStateOf(initialSpec.gutter) }
+    var margin by remember(initialSpec) { mutableIntStateOf(initialSpec.marginLeft) }
+    var baseline by remember(initialSpec) { mutableIntStateOf(initialSpec.baseline) }
+    var fillOpacity by remember(initialSpec) { mutableIntStateOf((initialSpec.fillOpacity * 100f).roundToInt().coerceIn(0, 100)) } // %
 
     // Guides
-    var showCenterLines by remember { mutableStateOf(false) }
-    var showThirds by remember { mutableStateOf(false) }
-    var transparentBg by remember { mutableStateOf(false) }
+    var showCenterLines by remember(initialSpec) { mutableStateOf(initialSpec.centerLines) }
+    var showThirds by remember(initialSpec) { mutableStateOf(initialSpec.thirds) }
+    var transparentBg by remember(initialSpec) { mutableStateOf(initialSpec.transparent) }
 
     // Grid Color
     val selectableColors = remember(paletteHexes) {
@@ -188,7 +203,35 @@ fun GridScreen(
         }
         list
     }
-    var selectedColorHex by remember { mutableStateOf(DEFAULT_GRID_COLORS[0].first) }
+    var selectedColorHex by remember(initialSpec) {
+        mutableStateOf(String.format(java.util.Locale.US, "#%06X", 0xFFFFFF and initialSpec.color))
+    }
+
+    LaunchedEffect(
+        canvasW, canvasH, cols, rows, gutter, margin, baseline,
+        fillOpacity, showCenterLines, showThirds, transparentBg, selectedColorHex, rememberGrid
+    ) {
+        val parsedColor = app.palettez.util.safeParseColorInt(selectedColorHex, 0xFFFF3B6B.toInt())
+        vm.update(persist = rememberGrid) { cur ->
+            cur.copy(
+                width = canvasW,
+                height = canvasH,
+                columns = cols,
+                rows = rows,
+                gutter = gutter,
+                marginTop = margin,
+                marginRight = margin,
+                marginBottom = margin,
+                marginLeft = margin,
+                baseline = baseline,
+                fillOpacity = (fillOpacity / 100f).coerceIn(0f, 1f),
+                centerLines = showCenterLines,
+                thirds = showThirds,
+                transparent = transparentBg,
+                color = parsedColor,
+            )
+        }
+    }
 
     // Summary calculation
     val innerW = canvasW - 2 * margin
@@ -199,8 +242,8 @@ fun GridScreen(
 
     val summaryText = buildString {
         append("$canvasW × $canvasH px")
-        if (cols > 0) append(" · column %.1f px".format(colW))
-        if (rows > 0) append(" · row %.1f px".format(rowH))
+        if (cols > 0) append(String.format(java.util.Locale.US, " · column %.1f px", colW))
+        if (rows > 0) append(String.format(java.util.Locale.US, " · row %.1f px", rowH))
         if (isInvalid) append(" · margins or gutters too large")
     }
 
@@ -921,7 +964,7 @@ fun renderColumnsBitmap(
         centerLines = centerLines,
         thirds = thirds,
         transparent = transparent,
-        color = android.graphics.Color.parseColor(colorHex),
+        color = app.palettez.util.safeParseColorInt(colorHex, 0xFFFF3B6B.toInt()),
     )
     return spec.render(null)
 }
@@ -955,7 +998,7 @@ fun renderColumnsSvg(
         centerLines = centerLines,
         thirds = thirds,
         transparent = transparent,
-        color = android.graphics.Color.parseColor(colorHex),
+        color = app.palettez.util.safeParseColorInt(colorHex, 0xFFFF3B6B.toInt()),
     )
     return "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n" + spec.toSvg()
 }

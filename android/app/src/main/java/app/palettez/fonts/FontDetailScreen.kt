@@ -196,29 +196,12 @@ fun FontDetailScreen(
             scope.launch {
                 isBundlingZip = true
                 message("Preparing font files…")
-                val zipBytes = withContext(Dispatchers.IO) {
-                    val bos = ByteArrayOutputStream()
-                    ZipOutputStream(bos).use { zos ->
-                        for (style in font.styles) {
-                            loader.load(font.family, style)
-                            val f = loader.fileFor(font.family, style)
-                            if (f.exists() && f.length() > 0L) {
-                                val name = WeightNames[style.weight] ?: "${style.weight}"
-                                val itTag = if (style.italic) "Italic" else ""
-                                val entryName = "${font.family}-$name$itTag.ttf"
-                                zos.putNextEntry(ZipEntry(entryName))
-                                zos.write(f.readBytes())
-                                zos.closeEntry()
-                            }
-                        }
-                    }
-                    bos.toByteArray()
-                }
+                val zipBytes = bundleFontsZip(listOf(font), loader, includeFamilyDir = false)
                 isBundlingZip = false
                 if (zipBytes != null && context.writeBytes(uri, zipBytes)) {
                     message("${font.family} (${font.styles.size} styles) bundle saved")
                 } else {
-                    message("Failed to save font bundle")
+                    message("Failed to download font files for bundle")
                 }
             }
         }
@@ -228,31 +211,14 @@ fun FontDetailScreen(
     val saveDualLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
         if (uri != null && companionFont != null) {
             scope.launch {
-                val zipBytes = withContext(Dispatchers.IO) {
-                    val bos = ByteArrayOutputStream()
-                    ZipOutputStream(bos).use { zos ->
-                        val pairFonts = listOf(font, companionFont)
-                        for (fInfo in pairFonts) {
-                            for (style in fInfo.styles) {
-                                loader.load(fInfo.family, style)
-                                val f = loader.fileFor(fInfo.family, style)
-                                if (f.exists() && f.length() > 0L) {
-                                    val name = WeightNames[style.weight] ?: "${style.weight}"
-                                    val itTag = if (style.italic) "Italic" else ""
-                                    val entryName = "${fInfo.family}/$name$itTag.ttf"
-                                    zos.putNextEntry(ZipEntry(entryName))
-                                    zos.write(f.readBytes())
-                                    zos.closeEntry()
-                                }
-                            }
-                        }
-                    }
-                    bos.toByteArray()
-                }
+                isBundlingZip = true
+                message("Preparing font pairing bundle…")
+                val zipBytes = bundleFontsZip(listOf(font, companionFont), loader, includeFamilyDir = true)
+                isBundlingZip = false
                 if (zipBytes != null && context.writeBytes(uri, zipBytes)) {
                     message("Dual pairing bundle (${font.family} + ${companionFont.family}) saved")
                 } else {
-                    message("Failed to save dual font bundle")
+                    message("Failed to download pairing font files")
                 }
             }
         }
@@ -1105,4 +1071,38 @@ private fun StyleSpecimenRow(
             color = Color.White
         )
     }
+}
+
+private suspend fun bundleFontsZip(
+    fonts: List<FontInfo>,
+    loader: FontLoader,
+    includeFamilyDir: Boolean,
+): ByteArray? = withContext(Dispatchers.IO) {
+    val bos = ByteArrayOutputStream()
+    var entryCount = 0
+    val seenEntries = HashSet<String>()
+    ZipOutputStream(bos).use { zos ->
+        for (fInfo in fonts) {
+            for (style in fInfo.styles) {
+                loader.load(fInfo.family, style)
+                val f = loader.fileFor(fInfo.family, style)
+                if (f.exists() && f.length() > 0L) {
+                    val name = WeightNames[style.weight] ?: "${style.weight}"
+                    val itTag = if (style.italic) "Italic" else ""
+                    val rawEntry = if (includeFamilyDir) {
+                        "${fInfo.family}/$name$itTag.ttf"
+                    } else {
+                        "${fInfo.family}-$name$itTag.ttf"
+                    }
+                    if (seenEntries.add(rawEntry)) {
+                        zos.putNextEntry(ZipEntry(rawEntry))
+                        zos.write(f.readBytes())
+                        zos.closeEntry()
+                        entryCount++
+                    }
+                }
+            }
+        }
+    }
+    if (entryCount > 0) bos.toByteArray() else null
 }

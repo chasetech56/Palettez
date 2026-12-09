@@ -4,6 +4,7 @@ import android.app.Application
 import android.text.format.DateUtils
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
@@ -29,7 +30,7 @@ class FontsViewModel(app: Application) : AndroidViewModel(app) {
     var sort by mutableStateOf(FontSort.Newest)
     var previewText by mutableStateOf("The quick brown fox jumps over the lazy dog")
     var previewSize by mutableFloatStateOf(30f)
-    var currentWindowDays by mutableStateOf(60)
+    var currentWindowDays by mutableIntStateOf(60)
     private var initialRefreshChecked = false
 
     init {
@@ -82,7 +83,7 @@ class FontsViewModel(app: Application) : AndroidViewModel(app) {
     private fun updateStatus(fromCache: Boolean, windowDays: Int = currentWindowDays) {
         val newCount = fonts.count { it.isNew }
         status = buildString {
-            append("%,d families".format(fonts.size))
+            append(String.format(java.util.Locale.US, "%,d families", fonts.size))
             if (newCount > 0) append(" · $newCount added in the last $windowDays days")
             append(if (fromCache) " · saved ${relative(catalog.cachedAt)}" else " · up to date")
         }

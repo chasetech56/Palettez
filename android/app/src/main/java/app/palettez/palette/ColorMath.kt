@@ -1,5 +1,6 @@
 package app.palettez.palette
 
+import java.util.Locale
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -7,7 +8,7 @@ import kotlin.math.roundToInt
 /** One extracted color and the fraction of the image it covers (0..1). */
 data class Swatch(val r: Int, val g: Int, val b: Int, val share: Float) {
     val argb: Int get() = (0xFF shl 24) or (r shl 16) or (g shl 8) or b
-    val hex: String get() = "#%02X%02X%02X".format(r, g, b)
+    val hex: String get() = String.format(Locale.US, "#%02X%02X%02X", r, g, b)
     val rgb: String get() = "rgb($r, $g, $b)"
     val cmyk: String get() = cmykOf(r, g, b).let { (c, m, y, k) -> "cmyk($c%, $m%, $y%, $k%)" }
     val hsl: String get() = hslOf(r, g, b).let { (h, s, l) -> "hsl($h, $s%, $l%)" }

@@ -79,6 +79,7 @@ fun SettingsScreen(
     onOpenWhatsNew: () -> Unit = {},
     onCheckForUpdates: () -> Unit = {},
     onBackupRestored: () -> Unit = {},
+    onCacheCleared: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -471,6 +472,7 @@ fun SettingsScreen(
                             .border(1.5.dp, colors.line, RoundedCornerShape(22.dp))
                             .clickable {
                                 vm.clearCache()
+                                onCacheCleared()
                                 message("Saved fonts cleared")
                             }
                             .padding(horizontal = 18.dp),
@@ -700,7 +702,7 @@ fun SettingsScreen(
                             .padding(horizontal = 8.dp, vertical = 2.dp)
                     ) {
                         Text(
-                            text = "v1.2",
+                            text = "v${app.palettez.update.WhatsNewRegistry.getLatestRelease().versionName}",
                             style = typography.caption.copy(color = Color(0xFF151515), fontWeight = FontWeight.Bold, fontSize = 11.sp)
                         )
                     }

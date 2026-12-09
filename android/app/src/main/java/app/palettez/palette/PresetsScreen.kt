@@ -34,6 +34,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.palettez.util.safeParseComposeColor
 import app.palettez.color.PresetPalette
 import app.palettez.color.PresetPalettes
 import app.palettez.ui.components.ChoiceChip
@@ -210,7 +211,7 @@ private fun YourPaletteCard(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxSize()
-                        .background(Color(android.graphics.Color.parseColor(hex))),
+                        .background(safeParseComposeColor(hex)),
                 )
             }
         }
@@ -257,7 +258,7 @@ fun PresetCard(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             preset.colors.forEach { hex ->
-                val swatchColor = Color(android.graphics.Color.parseColor(hex))
+                val swatchColor = safeParseComposeColor(hex)
                 val textColor = contrastColor(swatchColor)
 
                 Box(

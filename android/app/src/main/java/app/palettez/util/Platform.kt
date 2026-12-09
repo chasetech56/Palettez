@@ -67,15 +67,48 @@ fun Bitmap.scaledToMax(maxSide: Int): Bitmap {
 
 suspend fun Context.writePng(uri: Uri, bitmap: Bitmap): Boolean = withContext(Dispatchers.IO) {
     runCatching {
-        contentResolver.openOutputStream(uri, "wt")?.use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) } ?: false
+        openSafeOutputStream(uri)?.use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) } ?: false
     }.getOrDefault(false)
 }
 
 suspend fun Context.writeBytes(uri: Uri, bytes: ByteArray): Boolean = withContext(Dispatchers.IO) {
     runCatching {
-        contentResolver.openOutputStream(uri, "wt")?.use { it.write(bytes); true } ?: false
+        openSafeOutputStream(uri)?.use { it.write(bytes); true } ?: false
     }.getOrDefault(false)
 }
+
+/**
+ * Opens an SAF document stream safely across local and cloud DocumentProviders.
+ * Falls back from `"wt"` to `"w"` and default mode if a provider rejects truncate mode.
+ */
+private fun Context.openSafeOutputStream(uri: Uri): java.io.OutputStream? {
+    for (mode in arrayOf("wt", "w")) {
+        val stream = runCatching { contentResolver.openOutputStream(uri, mode) }.getOrNull()
+        if (stream != null) return stream
+    }
+    return runCatching { contentResolver.openOutputStream(uri) }.getOrNull()
+}
+
+/** Parses a hex string (`#RRGGBB`, `#AARRGGBB`, or `RRGGBB`) safely without throwing. */
+fun safeParseColorInt(hex: String?, fallback: Int = android.graphics.Color.WHITE): Int {
+    if (hex.isNullOrBlank()) return fallback
+    val clean = if (hex.startsWith("#")) hex.trim() else "#${hex.trim()}"
+    return runCatching { android.graphics.Color.parseColor(clean) }.getOrDefault(fallback)
+}
+
+/** Parses a hex string safely into a Compose [androidx.compose.ui.graphics.Color]. */
+fun safeParseComposeColor(
+    hex: String?,
+    fallback: androidx.compose.ui.graphics.Color = androidx.compose.ui.graphics.Color.White,
+): androidx.compose.ui.graphics.Color = androidx.compose.ui.graphics.Color(safeParseColorInt(hex, fallback.toArgb()))
+
+private fun androidx.compose.ui.graphics.Color.toArgb(): Int =
+    android.graphics.Color.argb(
+        (alpha * 255f).roundToInt(),
+        (red * 255f).roundToInt(),
+        (green * 255f).roundToInt(),
+        (blue * 255f).roundToInt(),
+    )
 
 suspend fun Context.shareBitmap(bitmap: Bitmap, filename: String = "palette_brand_card.png"): Boolean = withContext(Dispatchers.IO) {
     runCatching {

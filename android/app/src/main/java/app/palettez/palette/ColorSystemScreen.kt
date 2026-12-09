@@ -50,6 +50,8 @@ import app.palettez.ui.theme.ScreenPadding
 import app.palettez.ui.theme.contrastColor
 import app.palettez.util.LocalMessenger
 import app.palettez.util.copyText
+import app.palettez.util.safeParseComposeColor
+import java.util.Locale
 
 @Composable
 fun ColorSystemScreen(
@@ -153,7 +155,7 @@ fun ColorSystemScreen(
                                 modifier = Modifier
                                     .size(12.dp)
                                     .clip(CircleShape)
-                                    .background(Color(android.graphics.Color.parseColor(hex))),
+                                    .background(safeParseComposeColor(hex)),
                             )
                         }
                     }
@@ -169,11 +171,11 @@ fun ColorSystemScreen(
         }
 
         // ---- LIVE PREVIEW CARD (Open Studio mockup) ----
-        val previewBg = Color(android.graphics.Color.parseColor(currentRoles.background))
-        val previewText = Color(android.graphics.Color.parseColor(currentRoles.text))
-        val primaryBtnColor = Color(android.graphics.Color.parseColor(currentRoles.primary))
-        val secondaryBtnColor = Color(android.graphics.Color.parseColor(currentRoles.secondary))
-        val accentColor = Color(android.graphics.Color.parseColor(currentRoles.accent))
+        val previewBg = safeParseComposeColor(currentRoles.background)
+        val previewText = safeParseComposeColor(currentRoles.text)
+        val primaryBtnColor = safeParseComposeColor(currentRoles.primary)
+        val secondaryBtnColor = safeParseComposeColor(currentRoles.secondary)
+        val accentColor = safeParseComposeColor(currentRoles.accent)
 
         Column(
             modifier = Modifier
@@ -322,7 +324,7 @@ fun ColorSystemScreen(
                                     modifier = Modifier
                                         .size(38.dp)
                                         .clip(RoundedCornerShape(10.dp))
-                                        .background(Color(android.graphics.Color.parseColor(hex)))
+                                        .background(safeParseComposeColor(hex))
                                         .border(1.dp, colors.line, RoundedCornerShape(10.dp)),
                                 )
 
@@ -366,7 +368,7 @@ fun ColorSystemScreen(
                         ) {
                             options.forEach { optHex ->
                                 val isSelected = optHex.equals(hex, ignoreCase = true)
-                                val optColor = Color(android.graphics.Color.parseColor(optHex))
+                                val optColor = safeParseComposeColor(optHex)
                                 Box(
                                     modifier = Modifier
                                         .size(32.dp)
@@ -423,7 +425,7 @@ fun ColorSystemScreen(
                         modifier = Modifier
                             .size(36.dp)
                             .clip(CircleShape)
-                            .background(Color(android.graphics.Color.parseColor(hex)))
+                            .background(safeParseComposeColor(hex))
                             .then(
                                 if (isSelected) Modifier.border(3.dp, colors.ink, CircleShape) else Modifier
                             )
@@ -443,7 +445,7 @@ fun ColorSystemScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 scaleSteps.forEach { step ->
-                    val stepColor = Color(android.graphics.Color.parseColor(step.hex))
+                    val stepColor = safeParseComposeColor(step.hex)
                     val stepTextColor = contrastColor(stepColor)
 
                     Row(
@@ -501,11 +503,12 @@ fun ColorSystemScreen(
                                 .clip(RoundedCornerShape(12.dp)),
                         ) {
                             harm.colors.forEach { hex ->
+                                val harmColor = safeParseComposeColor(hex)
                                 Box(
                                     modifier = Modifier
                                         .weight(1f)
                                         .fillMaxSize()
-                                        .background(Color(android.graphics.Color.parseColor(hex)))
+                                        .background(harmColor)
                                         .clickable { copy(hex) },
                                     contentAlignment = Alignment.Center,
                                 ) {
@@ -514,7 +517,7 @@ fun ColorSystemScreen(
                                         style = typography.value.copy(
                                             fontSize = 10.sp,
                                             fontWeight = FontWeight.Bold,
-                                            color = contrastColor(Color(android.graphics.Color.parseColor(hex))),
+                                            color = contrastColor(harmColor),
                                         ),
                                     )
                                 }
@@ -587,7 +590,7 @@ fun ColorSystemScreen(
                                                 else -> currentRoles
                                             }
                                             val newRatio = ColorEngine.contrast(fixedHex, pair.second)
-                                            message("Adjusted $roleKey to $fixedHex (%.1f:1)".format(newRatio))
+                                            message(String.format(Locale.US, "Adjusted %s to %s (%.1f:1)", roleKey, fixedHex, newRatio))
                                         }
                                         .padding(horizontal = 10.dp, vertical = 4.dp),
                                 ) {
@@ -601,7 +604,7 @@ fun ColorSystemScreen(
                                 }
                             }
                             Text(
-                                text = "%.1f:1".format(ratio),
+                                text = String.format(Locale.US, "%.1f:1", ratio),
                                 style = typography.value.copy(fontWeight = FontWeight.Bold),
                                 color = colors.ink,
                             )

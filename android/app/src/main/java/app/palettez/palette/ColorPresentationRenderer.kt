@@ -398,7 +398,7 @@ object ColorPresentationRenderer {
 
         if (showOklab) {
             canvas.drawText("OKLab (Uniform L·a·b)", col2Left, metricsTop + 62f, metricKeyPaint)
-            val okFormatted = "${String.format("%.2f", ok.l)} · ${String.format("%.2f", ok.a)} · ${String.format("%.2f", ok.b)}"
+            val okFormatted = "${String.format(java.util.Locale.US, "%.2f", ok.l)} · ${String.format(java.util.Locale.US, "%.2f", ok.a)} · ${String.format(java.util.Locale.US, "%.2f", ok.b)}"
             canvas.drawText(okFormatted, col2Left, metricsTop + 86f, metricValPaint)
         }
     }

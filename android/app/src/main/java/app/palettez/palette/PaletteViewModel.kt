@@ -60,7 +60,8 @@ class PaletteViewModel(app: Application) : AndroidViewModel(app) {
 
     fun load(uri: Uri, fromShare: Boolean = false) {
         if (fromShare) shareCounter++
-        viewModelScope.launch {
+        job?.cancel()
+        job = viewModelScope.launch {
             busy = true; error = null
             val bmp = getApplication<Application>().decodeBitmap(uri, maxSide = 1600)
             if (bmp == null) { busy = false; error = "Couldn't open that image"; return@launch }
@@ -72,7 +73,8 @@ class PaletteViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun setBitmap(bitmap: Bitmap) {
-        viewModelScope.launch {
+        job?.cancel()
+        job = viewModelScope.launch {
             busy = true; error = null
             currentSessionId = UUID.randomUUID().toString()
             imageName = "Camera Palette"
@@ -85,22 +87,26 @@ class PaletteViewModel(app: Application) : AndroidViewModel(app) {
         val display = withContext(Dispatchers.Default) { bitmap.scaledToMax(1600) }
         image = display.asImageBitmap()
         pixels = withContext(Dispatchers.Default) { PaletteExtractor.samplePixels(display) }
-        extract()
+        runExtraction()
     }
 
     fun selectRecent(recent: RecentPalette) {
+        job?.cancel()
         currentSessionId = recent.id
         imageName = recent.name
         count = recent.swatches.size
         swatches = sort(recent.swatches)
-        val thumb = recent.loadThumbnail()
-        currentThumbnail = thumb
-        if (thumb != null) {
-            image = thumb.asImageBitmap()
-            pixels = PaletteExtractor.samplePixels(thumb)
-        } else {
-            image = null
-            pixels = IntArray(0)
+        image = null
+        currentThumbnail = null
+        pixels = IntArray(0)
+        job = viewModelScope.launch {
+            val thumb = withContext(Dispatchers.IO) { recent.loadThumbnail() }
+            if (thumb != null) {
+                val sampled = withContext(Dispatchers.Default) { PaletteExtractor.samplePixels(thumb) }
+                currentThumbnail = thumb
+                image = thumb.asImageBitmap()
+                pixels = sampled
+            }
         }
     }
 
@@ -135,27 +141,31 @@ class PaletteViewModel(app: Application) : AndroidViewModel(app) {
     private fun extract() {
         if (pixels.isEmpty()) { busy = false; return }
         job?.cancel()
+        job = viewModelScope.launch {
+            runExtraction()
+        }
+    }
+
+    private suspend fun runExtraction() {
+        if (pixels.isEmpty()) { busy = false; return }
         val px = pixels; val k = count
         val sessionId = currentSessionId
         val thumb = currentThumbnail
         val name = imageName
-
-        job = viewModelScope.launch {
-            busy = true
-            val result = withContext(Dispatchers.Default) { PaletteExtractor.extract(px, k) }
-            swatches = sort(result)
-            busy = false
-            if (result.isNotEmpty()) {
-                withContext(Dispatchers.IO) {
-                    recentRepo.saveOrUpdate(
-                        id = sessionId,
-                        swatches = result,
-                        thumbnailBitmap = thumb,
-                        name = name,
-                    )
-                }
-                loadRecents()
+        busy = true
+        val result = withContext(Dispatchers.Default) { PaletteExtractor.extract(px, k) }
+        swatches = sort(result)
+        busy = false
+        if (result.isNotEmpty()) {
+            withContext(Dispatchers.IO) {
+                recentRepo.saveOrUpdate(
+                    id = sessionId,
+                    swatches = result,
+                    thumbnailBitmap = thumb,
+                    name = name,
+                )
             }
+            loadRecents()
         }
     }
 
