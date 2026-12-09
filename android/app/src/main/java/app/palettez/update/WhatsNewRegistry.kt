@@ -24,6 +24,34 @@ object WhatsNewRegistry {
 
     val RELEASES = listOf(
         ReleaseNote(
+            versionCode = 7,
+            versionName = "1.2.4",
+            releaseDate = "December 2026",
+            headline = "Stability & Bugfix Update v1.2.4 — smoother exports, persistent grids & safer I/O:",
+            items = listOf(
+                ReleaseItem(
+                    title = "Remember Last Grid & Backup Restore",
+                    description = "Grid columns, margins, gutters, canvas presets, and the 'Remember my last grid' toggle now persist across tabs, rotations, restarts, and backups.",
+                    tag = ChangeTag.Fixed
+                ),
+                ReleaseItem(
+                    title = "Locale-Safe SVG & Decimal Formatting",
+                    description = "Fixed comma-decimal formatting breaking SVG polygon coordinates and OKLab/contrast labels on non-US device locales.",
+                    tag = ChangeTag.Fixed
+                ),
+                ReleaseItem(
+                    title = "Navigation, Camera & Storage Reliability",
+                    description = "Added system Back navigation on Settings and Layout Editor, preserved camera URIs across activity recreation, and hardened SAF exports & font ZIP bundling.",
+                    tag = ChangeTag.Improved
+                ),
+                ReleaseItem(
+                    title = "Async Thumbnail & Hex Guarding",
+                    description = "Offloaded recent palette thumbnail decoding off the UI thread and replaced unsafe color parsing and null assertions.",
+                    tag = ChangeTag.New
+                )
+            )
+        ),
+        ReleaseNote(
             versionCode = 6,
             versionName = "1.2.3",
             releaseDate = "November 2026",
