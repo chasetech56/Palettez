@@ -61,18 +61,21 @@ data class GridSpec(
     }.toString()
 
     companion object {
-        fun fromJson(s: String?): GridSpec = runCatching {
-            val j = JSONObject(s!!)
-            val d = GridSpec()
-            GridSpec(
-                j.optInt("width", d.width), j.optInt("height", d.height), j.optInt("columns", d.columns),
-                j.optInt("rows", d.rows), j.optInt("gutter", d.gutter), j.optInt("baseline", d.baseline),
-                j.optInt("mt", d.marginTop), j.optInt("mb", d.marginBottom), j.optInt("ml", d.marginLeft),
-                j.optInt("mr", d.marginRight), j.optInt("color", d.color), j.optInt("background", d.background),
-                j.optDouble("fillOpacity", d.fillOpacity.toDouble()).toFloat(), j.optBoolean("transparent"),
-                j.optBoolean("centerLines"), j.optBoolean("thirds"),
-            )
-        }.getOrDefault(GridSpec())
+        fun fromJson(s: String?): GridSpec {
+            if (s.isNullOrBlank()) return GridSpec()
+            return runCatching {
+                val j = JSONObject(s)
+                val d = GridSpec()
+                GridSpec(
+                    j.optInt("width", d.width), j.optInt("height", d.height), j.optInt("columns", d.columns),
+                    j.optInt("rows", d.rows), j.optInt("gutter", d.gutter), j.optInt("baseline", d.baseline),
+                    j.optInt("mt", d.marginTop), j.optInt("mb", d.marginBottom), j.optInt("ml", d.marginLeft),
+                    j.optInt("mr", d.marginRight), j.optInt("color", d.color), j.optInt("background", d.background),
+                    j.optDouble("fillOpacity", d.fillOpacity.toDouble()).toFloat(), j.optBoolean("transparent"),
+                    j.optBoolean("centerLines"), j.optBoolean("thirds"),
+                )
+            }.getOrDefault(GridSpec())
+        }
     }
 }
 
@@ -150,7 +153,7 @@ fun GridSpec.render(underlay: Bitmap?): Bitmap {
 
 private fun r(v: Float) = "%.2f".format(java.util.Locale.US, v).trimEnd('0').trimEnd('.')
 private fun rgba(c: Int, a: Float) = "rgba(${(c shr 16) and 255},${(c shr 8) and 255},${c and 255},${r(a)})"
-private fun hex(c: Int) = "#%06X".format(c and 0xFFFFFF)
+private fun hex(c: Int) = String.format(java.util.Locale.US, "#%06X", c and 0xFFFFFF)
 
 fun GridSpec.toSvg(): String {
     val g = geometry(); val f = rgba(color, fillOpacity); val s = rgba(color, 0.9f)

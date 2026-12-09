@@ -57,7 +57,7 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-private fun parseColor(hex: String): Color = Color(AndroidColor.parseColor(hex))
+private fun parseColor(hex: String): Color = app.palettez.util.safeParseComposeColor(hex)
 
 @Composable
 fun PaletteOfTheDayBanner(

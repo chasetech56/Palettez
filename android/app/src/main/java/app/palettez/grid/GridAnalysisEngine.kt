@@ -506,6 +506,13 @@ object GridAnalysisEngine {
                         runCatching { recognizer.close() }
                         if (cont.isActive) cont.resume(emptyList())
                     }
+                    .addOnCanceledListener {
+                        runCatching { recognizer.close() }
+                        if (cont.isActive) cont.resume(emptyList())
+                    }
+                cont.invokeOnCancellation {
+                    runCatching { recognizer.close() }
+                }
             }
             mergeAdjacentTextClusters(rawBlocks)
         } catch (_: Throwable) {
@@ -1403,16 +1410,19 @@ object GridAnalysisEngine {
             )
         } else null
 
+        val vProtectedIntervals = if (rect.width >= 0.42f && spanW >= 12) {
+            protectedTexts.filter { txt ->
+                min(txt.bottom, rect.bottom) - max(txt.top, rect.top) > 0.04f && txt.width > 0.04f
+            }.map { txt ->
+                val f0 = ((txt.left - rect.left) / max(0.01f, rect.width)).coerceIn(0f, 1f)
+                val f1 = ((txt.right - rect.left) / max(0.01f, rect.width)).coerceIn(0f, 1f)
+                f0 to f1
+            }
+        } else emptyList()
+
         val bestV = if (rect.width >= 0.42f && spanW >= 12) {
             val minVFrac = max(0.24f, 0.17f / rect.width)
             if (minVFrac < 0.45f) {
-                val vProtectedIntervals = protectedTexts.filter { txt ->
-                    min(txt.bottom, rect.bottom) - max(txt.top, rect.top) > 0.04f && txt.width > 0.04f
-                }.map { txt ->
-                    val f0 = ((txt.left - rect.left) / max(0.01f, rect.width)).coerceIn(0f, 1f)
-                    val f1 = ((txt.right - rect.left) / max(0.01f, rect.width)).coerceIn(0f, 1f)
-                    f0 to f1
-                }
                 findBestCut(
                     salProfile = colSal,
                     textProfile = colText,
@@ -1425,7 +1435,7 @@ object GridAnalysisEngine {
         } else null
 
         val threeColSplit = if (rect.width >= 0.72f && rect.height >= 0.28f && spanW >= 24) {
-            findThreeWayCut(colSal)
+            findThreeWayCut(colSal, protectedSpans = vProtectedIntervals)
         } else null
 
         if (threeColSplit != null && (bestH == null || threeColSplit.score > bestH.score * 0.90f)) {
@@ -1552,7 +1562,10 @@ object GridAnalysisEngine {
         return if (bestIdx >= 0) CutCandidate(bestIdx.toFloat() / n, bestScore) else null
     }
 
-    private fun findThreeWayCut(profile: FloatArray): ThreeCutCandidate? {
+    private fun findThreeWayCut(
+        profile: FloatArray,
+        protectedSpans: List<Pair<Float, Float>> = emptyList(),
+    ): ThreeCutCandidate? {
         val n = profile.size
         if (n < 22) return null
 
@@ -1561,10 +1574,18 @@ object GridAnalysisEngine {
         val c2Lo = (n * 0.62f).roundToInt()
         val c2Hi = (n * 0.84f).roundToInt()
 
+        fun isProtected(idx: Int): Boolean {
+            val pos = idx.toFloat() / n
+            return protectedSpans.any { (lo, hi) ->
+                val span = hi - lo
+                span > 0.03f && pos > lo + span * 0.22f && pos < hi - span * 0.22f
+            }
+        }
+
         var min1 = Float.MAX_VALUE
         var idx1 = -1
         for (i in c1Lo..c1Hi) {
-            if (profile[i] < min1) {
+            if (!isProtected(i) && profile[i] < min1) {
                 min1 = profile[i]
                 idx1 = i
             }
@@ -1573,7 +1594,7 @@ object GridAnalysisEngine {
         var min2 = Float.MAX_VALUE
         var idx2 = -1
         for (i in c2Lo..c2Hi) {
-            if (profile[i] < min2) {
+            if (!isProtected(i) && profile[i] < min2) {
                 min2 = profile[i]
                 idx2 = i
             }
@@ -1926,22 +1947,21 @@ object GridAnalysisEngine {
             if (roles[i] != null) return@forEachIndexed
             val cy = (f.rect.top + f.rect.bottom) * 0.5f
             val isBottomCtaByOcr = cy > 0.68f && f.ocrHasCtaKeyword && f.ocrWordCount <= 6 && f.rect.area < 0.14f
-            val isBottomPill = cy > 0.72f && f.rect.area < 0.11f && f.rect.width < 0.60f && !f.ocrHasCtaKeyword
+            val isBottomPill = cy > 0.74f && f.rect.area < 0.085f && f.rect.width < 0.55f &&
+                f.rect.height < 0.11f && f.ocrLineCount <= 1 && f.ocrWordCount <= 4
             if (isBottomCtaByOcr || isBottomPill) {
                 roles[i] = PosterRole.CTA
             }
         }
 
-        // 4. Logo: compact header/corner brand mark (preferring short OCR text smaller than display headline)
+        // 4. Logo: single compact header/corner brand mark (preferring short OCR text smaller than display headline)
         features.forEachIndexed { i, f ->
-            if (roles[i] != null) return@forEachIndexed
+            if (roles[i] != null || roles.any { it == PosterRole.LOGO }) return@forEachIndexed
             val cy = (f.rect.top + f.rect.bottom) * 0.5f
             val shortOcrOk = f.ocrWordCount == 0 || f.ocrWordCount <= 4
-            val isSmallTopCorner = cy < 0.21f && f.rect.area < 0.14f && (f.rect.width < 0.58f || f.rect.height < 0.12f) && shortOcrOk
-            val isSmallBottomRightCorner = cy > 0.79f && f.rect.area < 0.10f && f.rect.left > 0.42f && shortOcrOk
-            if (isSmallTopCorner) {
-                roles[i] = PosterRole.LOGO
-            } else if (isSmallBottomRightCorner && roles.none { it == PosterRole.LOGO }) {
+            val isSmallTopCorner = cy < 0.21f && f.rect.area < 0.10f && f.rect.width < 0.55f && f.rect.height < 0.16f && shortOcrOk
+            val isSmallBottomRightCorner = cy > 0.79f && f.rect.area < 0.09f && f.rect.left > 0.45f && shortOcrOk
+            if (isSmallTopCorner || isSmallBottomRightCorner) {
                 roles[i] = PosterRole.LOGO
             }
         }

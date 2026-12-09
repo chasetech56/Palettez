@@ -139,12 +139,13 @@ fun FontsScreen(
         onSubscreenChanged(selectedFont != null || showFontOfTheDay)
     }
 
-    if (selectedFont != null) {
-        val (cardBg, cardText) = remember(selectedFont!!.family) {
-            fontCardColors(selectedFont!!.family)
+    val activeSelectedFont = selectedFont
+    if (activeSelectedFont != null) {
+        val (cardBg, cardText) = remember(activeSelectedFont.family) {
+            fontCardColors(activeSelectedFont.family)
         }
         FontDetailScreen(
-            font = selectedFont!!,
+            font = activeSelectedFont,
             loader = vm.loader,
             allFonts = vm.fonts,
             cardBgColor = cardBg,

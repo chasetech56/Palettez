@@ -164,4 +164,25 @@ class LayoutEngineTest {
         assertEquals("#151515", palette.backgroundColor)
         assertEquals(template.panelCount, palette.panelColors.size)
     }
+
+    @Test
+    fun LA7_exportSvg_usesDotDecimalsUnderCommaLocale() {
+        val previous = java.util.Locale.getDefault()
+        try {
+            java.util.Locale.setDefault(java.util.Locale.GERMANY)
+            val template = LayoutEngine.TEMPLATES.first { it.name == "Tilt" }
+            val svg = LayoutEngine.exportSvg(template.node, 800.0, 600.0)
+            val polygonLines = svg.lines().filter { it.contains("<polygon") }
+            assertTrue("Should export polygon elements", polygonLines.isNotEmpty())
+            for (line in polygonLines) {
+                val pointsAttr = line.substringAfter("points=\"").substringBefore("\"")
+                val pairs = pointsAttr.split(" ")
+                for (pair in pairs) {
+                    assertEquals("Each SVG coordinate pair must have exactly one comma separator: $pair", 2, pair.split(",").size)
+                }
+            }
+        } finally {
+            java.util.Locale.setDefault(previous)
+        }
+    }
 }

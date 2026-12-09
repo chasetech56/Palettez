@@ -183,4 +183,31 @@ class MultiSourceFontsTest {
         assertTrue(snippet.contains("--font-headline: \"Satoshi\""))
         assertTrue(snippet.contains("--font-body: \"Playfair Display\""))
     }
+
+    @Test
+    fun parseFontshareCatalog_variableFallbackNormalizesHttpsUrl() {
+        val sampleJson = """
+        {
+          "fonts": [
+            {
+              "name": "VarOnly",
+              "slug": "var-only",
+              "category": "Sans",
+              "styles": [
+                {
+                  "is_variable": true,
+                  "is_italic": false,
+                  "file": "https://cdn.fontshare.com/wf/VARONLY/File"
+                }
+              ]
+            }
+          ]
+        }
+        """.trimIndent()
+
+        val list = FontshareCatalog(context).parse(sampleJson, windowDays = 60)
+        assertEquals(1, list.size)
+        val url = list.first().resolveStyleUrl()
+        assertEquals("https://cdn.fontshare.com/wf/VARONLY/File.ttf", url)
+    }
 }

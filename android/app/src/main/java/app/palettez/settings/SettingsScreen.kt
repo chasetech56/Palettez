@@ -79,6 +79,7 @@ fun SettingsScreen(
     onOpenWhatsNew: () -> Unit = {},
     onCheckForUpdates: () -> Unit = {},
     onBackupRestored: () -> Unit = {},
+    onCacheCleared: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -471,6 +472,7 @@ fun SettingsScreen(
                             .border(1.5.dp, colors.line, RoundedCornerShape(22.dp))
                             .clickable {
                                 vm.clearCache()
+                                onCacheCleared()
                                 message("Saved fonts cleared")
                             }
                             .padding(horizontal = 18.dp),

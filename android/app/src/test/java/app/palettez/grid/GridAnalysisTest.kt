@@ -746,4 +746,70 @@ class GridAnalysisTest {
         assertTrue("Visual Hook must not be dropped", hook != null && hook.area >= 0.18f)
         assertTrue("Top stylized Headline must still be detected as Headline", head != null && head.centerY < 0.40f)
     }
+
+    /**
+     * Requirement GA-16:
+     * Wide top OCR Headline protects horizontal band from 3-way column splits and ensures
+     * at most one compact Logo block is assigned.
+     */
+    @Test
+    fun GA16_threeColumnSplitRespectsWideHeadlineAndSingleLogo() {
+        val w = 180
+        val h = 240
+        val pixels = IntArray(w * h) { 0xFFFCF7EE.toInt() }
+
+        // Wide top Headline spanning across the full top width
+        for (y in 18 until 54) {
+            for (x in 14 until 166) {
+                val boldBar = ((x / 6) + (y / 8)) % 2 == 0
+                pixels[y * w + x] = if (boldBar) 0xFF151515.toInt() else 0xFFFCF7EE.toInt()
+            }
+        }
+
+        // Three lower columns: left description, center colorful visual hook, right description
+        for (y in 72 until 206) {
+            for (x in 14 until 46) {
+                val isLine = (y % 6 < 2) && (x % 4 < 2)
+                pixels[y * w + x] = if (isLine) 0xFF222222.toInt() else 0xFFFCF7EE.toInt()
+            }
+            for (x in 56 until 124) {
+                val r = (180 + ((x * 2) % 70)).coerceIn(0, 255)
+                val g = (90 + ((y * 3) % 100)).coerceIn(0, 255)
+                pixels[y * w + x] = (0xFF shl 24) or (r shl 16) or (g shl 8) or 60
+            }
+            for (x in 134 until 166) {
+                val isLine = (y % 6 < 2) && (x % 4 < 2)
+                pixels[y * w + x] = if (isLine) 0xFF222222.toInt() else 0xFFFCF7EE.toInt()
+            }
+        }
+
+        val ocr = listOf(
+            RecognizedTextRegion(0.08f, 0.08f, 0.92f, 0.22f, "ANNUAL DESIGN SUMMIT", 1, 0.08f),
+            RecognizedTextRegion(0.08f, 0.32f, 0.25f, 0.80f, "Left schedule details and speaker list", 6, 0.018f),
+            RecognizedTextRegion(0.74f, 0.32f, 0.92f, 0.80f, "Right venue info and ticket hours", 6, 0.018f),
+        )
+
+        val result = GridAnalysisEngine.analyzePixels(
+            origW = 1080,
+            origH = 1440,
+            sampleW = w,
+            sampleH = h,
+            pixels = pixels,
+            detailLevel = AnalysisDetailLevel.BALANCED,
+            recognizedTexts = ocr
+        )
+
+        val headlines = result.detectedBlocks.filter { it.role == PosterRole.HEADLINE && it.centerY < 0.35f }
+        assertTrue("Wide top headline should remain unsplit horizontally", headlines.any { it.width >= 0.70f })
+        val logos = result.detectedBlocks.filter { it.role == PosterRole.LOGO }
+        assertTrue("At most one block should be assigned Logo, was ${logos.size}", logos.size <= 1)
+    }
+
+    @Test
+    fun gridSpecFromJsonHandlesNullAndBlankSafely() {
+        val def = GridSpec()
+        assertEquals(def, GridSpec.fromJson(null))
+        assertEquals(def, GridSpec.fromJson("   "))
+        assertEquals(def, GridSpec.fromJson("{not-json"))
+    }
 }

@@ -104,9 +104,10 @@ fun ColorPresentationDialog(
 
     // SAF file saver
     val saveLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/png")) { uri ->
-        if (uri != null && renderedBitmap != null) {
+        val bmp = renderedBitmap
+        if (uri != null && bmp != null) {
             scope.launch {
-                val success = context.writePng(uri, renderedBitmap!!)
+                val success = context.writePng(uri, bmp)
                 message(if (success) "High-res presentation card saved" else "Could not save image")
             }
         }

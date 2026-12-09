@@ -225,20 +225,24 @@ class FontLoader(context: Context) {
     fun peek(family: String, style: FontStyle): Typeface? = memory[key(family, style)]
 
     fun peek(font: FontInfo, style: FontStyle = font.previewStyle): Typeface? {
+        val k = key(font, style)
+        memory[k]?.let { return it }
         if (font.localFile != null && font.localFile.exists()) {
-            val k = key(font, style)
-            return memory.getOrPut(k) { Typeface.createFromFile(font.localFile) }
+            val loaded = runCatching { Typeface.createFromFile(font.localFile) }.getOrNull() ?: return null
+            return memory.putIfAbsent(k, loaded) ?: loaded
         }
-        return memory[key(font, style)]
+        return null
     }
 
     suspend fun load(font: FontInfo, style: FontStyle = font.previewStyle): Typeface? {
-        if (font.localFile != null && font.localFile.exists()) {
-            val k = key(font, style)
-            return memory.getOrPut(k) { Typeface.createFromFile(font.localFile) }
-        }
         val k = key(font, style)
         memory[k]?.let { return it }
+        if (font.localFile != null && font.localFile.exists()) {
+            val loaded = withContext(Dispatchers.IO) {
+                runCatching { Typeface.createFromFile(font.localFile) }.getOrNull()
+            } ?: return null
+            return memory.putIfAbsent(k, loaded) ?: loaded
+        }
         if (failed.contains(k)) return null
         return limit.withPermit {
             withContext(Dispatchers.IO) {

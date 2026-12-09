@@ -74,11 +74,16 @@ object ImportedFontsManager {
             val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
                 ?: error("Could not open file stream")
 
+            require(FontParser.isValidSfnt(bytes)) {
+                "Unsupported or corrupt font file (expected valid .ttf or .otf)"
+            }
+
             val parsed = FontParser.parse(bytes, fallbackName = fallbackName)
 
             val dir = File(context.filesDir, IMPORT_DIR).apply { mkdirs() }
-            val safeFamily = parsed.family.replace(Regex("""[^A-Za-z0-9]"""), "_")
-            val targetFile = File(dir, "${safeFamily}_${parsed.weight}${if (parsed.italic) "i" else ""}.ttf")
+            val safeFamily = parsed.family.replace(Regex("""[^A-Za-z0-9]"""), "_").ifBlank { "ImportedFont" }
+            val ext = if (bytes.size >= 4 && bytes[0] == 'O'.code.toByte() && bytes[1] == 'T'.code.toByte() && bytes[2] == 'T'.code.toByte() && bytes[3] == 'O'.code.toByte()) "otf" else "ttf"
+            val targetFile = File(dir, "${safeFamily}_${parsed.weight}${if (parsed.italic) "i" else ""}.$ext")
             targetFile.writeBytes(bytes)
 
             val newStyle = FontStyle(parsed.weight, parsed.italic)

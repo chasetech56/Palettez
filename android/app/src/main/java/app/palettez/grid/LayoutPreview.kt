@@ -61,20 +61,22 @@ fun renderLayoutToBitmap(
     rendered: LayoutEngine.RenderedLayout,
     targetWidth: Int = 1080,
 ): Bitmap {
-    val targetHeight = (targetWidth * (rendered.pageHeight / rendered.pageWidth)).roundToInt()
-    val bitmap = Bitmap.createBitmap(targetWidth, targetHeight, Bitmap.Config.ARGB_8888)
+    val safeTargetW = targetWidth.coerceAtLeast(1)
+    val pageW = rendered.pageWidth.coerceAtLeast(1.0)
+    val targetHeight = (safeTargetW * (rendered.pageHeight / pageW)).roundToInt().coerceAtLeast(1)
+    val bitmap = Bitmap.createBitmap(safeTargetW, targetHeight, Bitmap.Config.ARGB_8888)
     val canvas = android.graphics.Canvas(bitmap)
 
     // Background
     val bgPaint = Paint().apply {
         isAntiAlias = true
-        color = android.graphics.Color.parseColor(rendered.backgroundColor)
+        color = app.palettez.util.safeParseColorInt(rendered.backgroundColor, android.graphics.Color.WHITE)
         style = Paint.Style.FILL
     }
-    canvas.drawRect(0f, 0f, targetWidth.toFloat(), targetHeight.toFloat(), bgPaint)
+    canvas.drawRect(0f, 0f, safeTargetW.toFloat(), targetHeight.toFloat(), bgPaint)
 
-    val sx = targetWidth.toFloat() / rendered.pageWidth.toFloat()
-    val sy = targetHeight.toFloat() / rendered.pageHeight.toFloat()
+    val sx = safeTargetW.toFloat() / pageW.toFloat()
+    val sy = targetHeight.toFloat() / rendered.pageHeight.coerceAtLeast(1.0).toFloat()
 
     val paint = Paint().apply {
         isAntiAlias = true
@@ -87,7 +89,7 @@ fun renderLayoutToBitmap(
         } else {
             rendered.panelColors.getOrElse(item.panelIndex) { "#FFFFFF" }
         }
-        paint.color = android.graphics.Color.parseColor(colorHex)
+        paint.color = app.palettez.util.safeParseColorInt(colorHex, android.graphics.Color.WHITE)
 
         if (item.points.isNotEmpty()) {
             val path = android.graphics.Path().apply {

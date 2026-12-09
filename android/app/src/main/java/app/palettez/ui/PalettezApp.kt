@@ -22,6 +22,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -131,6 +132,16 @@ fun PalettezApp(
             currentTab = PalettezTab.Palette
             showSettings = false
             showReplayIntro = false
+            isSubscreenActive = false
+        }
+    }
+
+    BackHandler(enabled = showSettings || showReplayIntro) {
+        if (showReplayIntro) {
+            showReplayIntro = false
+            showSettings = true
+        } else {
+            showSettings = false
         }
     }
 
@@ -200,6 +211,10 @@ fun PalettezApp(
                     },
                     onBackupRestored = {
                         paletteViewModel.loadRecents()
+                        gridViewModel.reloadSpec()
+                    },
+                    onCacheCleared = {
+                        fontsViewModel.loader.clearCache()
                     }
                 )
             } else {
@@ -215,6 +230,7 @@ fun PalettezApp(
                         PalettezTab.Grid -> GridScreen(
                             gridViewModel,
                             paletteColors = paletteViewModel.swatches.map { it.argb },
+                            rememberGrid = settings.rememberGrid,
                             onSubscreenChanged = { isSubscreenActive = it }
                         )
                         PalettezTab.Fonts -> FontsScreen(
@@ -243,6 +259,7 @@ fun PalettezApp(
             )
 
             // What's New Dialog (WN-1 .. WN-6)
+            val pendingUpdate = availableUpdate
             if (showWhatsNew) {
                 WhatsNewDialog(
                     releaseNote = WhatsNewRegistry.getLatestRelease(),
@@ -252,14 +269,13 @@ fun PalettezApp(
                         prefs.edit().putInt("last_seen_version_code", getCurrentVersionCode()).apply()
                     }
                 )
-            } else if (availableUpdate != null && settings.onboardingDone) {
-                val remote = availableUpdate!!
+            } else if (pendingUpdate != null && settings.onboardingDone) {
                 UpdateAvailableDialog(
-                    remote = remote,
+                    remote = pendingUpdate,
                     currentVersionCode = getCurrentVersionCode(),
                     onDownloadUrl = { url ->
                         val prefs = context.getSharedPreferences("palettez_updates", Context.MODE_PRIVATE)
-                        prefs.edit().putInt("dismissed_remote_version_code", remote.versionCode).apply()
+                        prefs.edit().putInt("dismissed_remote_version_code", pendingUpdate.versionCode).apply()
                         availableUpdate = null
                         runCatching {
                             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
@@ -267,7 +283,7 @@ fun PalettezApp(
                     },
                     onDismiss = {
                         val prefs = context.getSharedPreferences("palettez_updates", Context.MODE_PRIVATE)
-                        prefs.edit().putInt("dismissed_remote_version_code", remote.versionCode).apply()
+                        prefs.edit().putInt("dismissed_remote_version_code", pendingUpdate.versionCode).apply()
                         availableUpdate = null
                     }
                 )

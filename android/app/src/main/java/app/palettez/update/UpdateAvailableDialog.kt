@@ -63,8 +63,8 @@ fun UpdateAvailableDialog(
     // 0 = Beta, 1 = Stable when dual channels exist
     var selectedTrackIndex by remember(remote) { mutableIntStateOf(0) }
     val activeNotes = when {
-        hasDualChannels && selectedTrackIndex == 1 -> stable!!.releaseNotes
-        hasDualChannels && selectedTrackIndex == 0 -> beta!!.releaseNotes
+        stable != null && beta != null && selectedTrackIndex == 1 -> stable.releaseNotes
+        stable != null && beta != null && selectedTrackIndex == 0 -> beta.releaseNotes
         else -> remote.releaseNotes
     }
 
@@ -135,8 +135,8 @@ fun UpdateAvailableDialog(
                         color = colors.ink,
                     )
                     Text(
-                        text = if (hasDualChannels) {
-                            "Download the most stable release (v${stable!!.versionName}) or continue with the 2.0 Beta (v${beta!!.versionName})."
+                        text = if (stable != null && beta != null) {
+                            "Download the most stable release (v${stable.versionName}) or continue with the 2.0 Beta (v${beta.versionName})."
                         } else {
                             "Palettez ${remote.versionName} (Build ${remote.versionCode}) is live on the official homepage."
                         },
@@ -149,11 +149,11 @@ fun UpdateAvailableDialog(
                 }
 
                 // Track Switcher when both Stable & Beta are provided
-                if (hasDualChannels) {
+                if (stable != null && beta != null) {
                     ModeSwitch(
                         options = listOf(
-                            "Beta (v${beta!!.versionName})",
-                            "Stable (v${stable!!.versionName})",
+                            "Beta (v${beta.versionName})",
+                            "Stable (v${stable.versionName})",
                         ),
                         selectedIndex = selectedTrackIndex,
                         onSelect = { selectedTrackIndex = it },
@@ -172,10 +172,10 @@ fun UpdateAvailableDialog(
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Text(
-                            text = if (hasDualChannels && selectedTrackIndex == 1) {
-                                "WHAT'S IN MOST STABLE (v${stable!!.versionName})"
-                            } else if (hasDualChannels) {
-                                "WHAT'S IN 2.0 BETA (v${beta!!.versionName})"
+                            text = if (stable != null && beta != null && selectedTrackIndex == 1) {
+                                "WHAT'S IN MOST STABLE (v${stable.versionName})"
+                            } else if (stable != null && beta != null) {
+                                "WHAT'S IN 2.0 BETA (v${beta.versionName})"
                             } else {
                                 "WHAT'S IN THIS UPDATE"
                             },
@@ -206,8 +206,8 @@ fun UpdateAvailableDialog(
 
                 Spacer(modifier = Modifier.weight(1f))
 
-                if (hasDualChannels) {
-                    val onLatestBeta = currentVersionCode >= beta!!.versionCode
+                if (stable != null && beta != null) {
+                    val onLatestBeta = currentVersionCode >= beta.versionCode
 
                     // Option 1: Beta action (Continue if already installed, else Download Beta)
                     PrimaryButton(
@@ -229,7 +229,7 @@ fun UpdateAvailableDialog(
                             .clip(RoundedCornerShape(26.dp))
                             .background(colors.surface)
                             .border(1.5.dp, colors.ink, RoundedCornerShape(26.dp))
-                            .clickable { onDownloadUrl(stable!!.downloadUrl) },
+                            .clickable { onDownloadUrl(stable.downloadUrl) },
                         contentAlignment = Alignment.Center,
                     ) {
                         Row(
@@ -243,7 +243,7 @@ fun UpdateAvailableDialog(
                                 modifier = Modifier.size(18.dp),
                             )
                             Text(
-                                text = if (currentVersionCode == stable!!.versionCode) {
+                                text = if (currentVersionCode == stable.versionCode) {
                                     "REINSTALL MOST STABLE (v${stable.versionName})"
                                 } else {
                                     "DOWNLOAD MOST STABLE (v${stable.versionName})"

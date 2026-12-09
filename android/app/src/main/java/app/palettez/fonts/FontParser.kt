@@ -40,6 +40,18 @@ object FontParser {
         }
     }
 
+    /** Checks whether [bytes] begins with a valid TrueType or OpenType SFNT header. */
+    fun isValidSfnt(bytes: ByteArray): Boolean {
+        if (bytes.size < 12) return false
+        val buffer = ByteBuffer.wrap(bytes, 0, 12).order(ByteOrder.BIG_ENDIAN)
+        val sfntVersion = buffer.int
+        return sfntVersion == 0x00010000 ||
+            sfntVersion == 0x4F54544F || // 'OTTO'
+            sfntVersion == 0x74727565 || // 'true'
+            sfntVersion == 0x74797031 || // 'typ1'
+            sfntVersion == 0x74746366    // 'ttcf'
+    }
+
     fun parse(bytes: ByteArray, fallbackName: String = "Imported Font"): ParsedFontMetadata {
         if (bytes.size < 12) return fallbackFromFileName(fallbackName)
 
@@ -47,10 +59,7 @@ object FontParser {
         val sfntVersion = buffer.int
 
         // Valid SFNT headers: 0x00010000 (TrueType), 0x4F54544F ('OTTO'), 0x74727565 ('true'), 0x74797031 ('typ1')
-        val isValidSfnt = sfntVersion == 0x00010000 ||
-                sfntVersion == 0x4F54544F ||
-                sfntVersion == 0x74727565 ||
-                sfntVersion == 0x74797031
+        val isValidSfnt = isValidSfnt(bytes)
 
         if (!isValidSfnt) return fallbackFromFileName(fallbackName)
 

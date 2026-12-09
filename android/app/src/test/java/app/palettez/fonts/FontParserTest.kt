@@ -47,4 +47,15 @@ class FontParserTest {
         assertEquals(700, parsed.weight)
         assertTrue(parsed.italic)
     }
+
+    @Test
+    fun testIsValidSfntRejectsCorruptOrNonFontBytes() {
+        assertFalse(FontParser.isValidSfnt(byteArrayOf()))
+        assertFalse(FontParser.isValidSfnt("PNG\r\n\u001a\n123456".toByteArray()))
+        assertTrue(FontParser.isValidSfnt(byteArrayOf(0x4F, 0x54, 0x54, 0x4F, 0, 1, 0, 0, 0, 0, 0, 0))) // OTTO
+        val antonFile = File("src/main/res/font/anton_regular.ttf")
+        if (antonFile.exists()) {
+            assertTrue(FontParser.isValidSfnt(antonFile.readBytes()))
+        }
+    }
 }

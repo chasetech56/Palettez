@@ -223,8 +223,8 @@ object PosterBreakdownRenderer {
                 wireRect.top + block.bottom * wireRect.height(),
             )
             val (fillHex, txtHex) = result.resolveBlockColors(block, idx, theme)
-            val fillC = Color.parseColor(fillHex)
-            val txtC = Color.parseColor(txtHex)
+            val fillC = app.palettez.util.safeParseColorInt(fillHex, Color.WHITE)
+            val txtC = app.palettez.util.safeParseColorInt(txtHex, Color.BLACK)
 
             val cornerR = when (block.role) {
                 PosterRole.LOGO, PosterRole.CTA -> br.height() * 0.5f

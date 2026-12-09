@@ -75,11 +75,7 @@ class FontshareCatalog(context: Context) {
                     if (filePath.isEmpty()) continue
 
                     val style = FontStyle(weight.coerceIn(100, 900), italic)
-                    val url = when {
-                        filePath.startsWith("https://") -> "$filePath.ttf"
-                        filePath.startsWith("//") -> "https:$filePath.ttf"
-                        else -> "https://$filePath.ttf"
-                    }
+                    val url = normalizeFontshareUrl(filePath)
                     parsedStyles.add(style)
                     styleUrls.putIfAbsent(style.fileTag, url)
                 }
@@ -91,7 +87,7 @@ class FontshareCatalog(context: Context) {
                 val filePath = sObj?.optString("file")?.trim().orEmpty()
                 if (filePath.isNotEmpty()) {
                     val style = FontStyle(400, false)
-                    val url = if (filePath.startsWith("//")) "https:$filePath.ttf" else "https://$filePath.ttf"
+                    val url = normalizeFontshareUrl(filePath)
                     parsedStyles.add(style)
                     styleUrls[style.fileTag] = url
                 }
@@ -139,6 +135,19 @@ class FontshareCatalog(context: Context) {
             )
         }
         return result
+    }
+
+    private fun normalizeFontshareUrl(rawPath: String): String {
+        val withScheme = when {
+            rawPath.startsWith("https://", ignoreCase = true) -> rawPath
+            rawPath.startsWith("//") -> "https:$rawPath"
+            else -> "https://$rawPath"
+        }
+        return if (withScheme.endsWith(".ttf", ignoreCase = true) || withScheme.endsWith(".otf", ignoreCase = true)) {
+            withScheme
+        } else {
+            "$withScheme.ttf"
+        }
     }
 
     private fun mapCategory(raw: String): FontCategory {
