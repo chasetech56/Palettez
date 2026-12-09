@@ -146,8 +146,8 @@ fun PalettezApp(
     }
 
     // Sync settings with fontsViewModel
-    LaunchedEffect(settings.refreshFonts, settings.newWindowDays) {
-        fontsViewModel.applySettings(settings.refreshFonts, settings.newWindowDays)
+    LaunchedEffect(settings.refreshFonts, settings.newWindowDays, settings.enabledFontSources) {
+        fontsViewModel.applySettings(settings.refreshFonts, settings.newWindowDays, settings.enabledFontSources)
     }
 
     CompositionLocalProvider(LocalMessenger provides messenger) {
@@ -156,11 +156,24 @@ fun PalettezApp(
                 .fillMaxSize()
                 .background(PalettezTheme.colors.ground)
         ) {
+            val enableAllOnboardingFeatures = {
+                settingsViewModel.setPosterAnalysisEnabled(true)
+                settingsViewModel.setDailySpotlightsEnabled(true)
+                settingsViewModel.setFontPairingEnabled(true)
+                settingsViewModel.enableAllFontSources()
+            }
+
             if (!settings.onboardingDone) {
-                // Initial Onboarding Flow (ON-1, ON-2, ON-3, ON-4)
+                // Initial Onboarding Flow (ON-1 .. ON-6)
                 OnboardingScreen(
                     currentTheme = settings.theme,
                     onThemeSelected = { settingsViewModel.setTheme(it) },
+                    settings = settings,
+                    onPosterAnalysisChanged = { settingsViewModel.setPosterAnalysisEnabled(it) },
+                    onDailySpotlightsChanged = { settingsViewModel.setDailySpotlightsEnabled(it) },
+                    onFontPairingChanged = { settingsViewModel.setFontPairingEnabled(it) },
+                    onToggleFontSource = { settingsViewModel.toggleFontSource(it) },
+                    onEnableAllFeatures = enableAllOnboardingFeatures,
                     onComplete = {
                         scope.launch { settingsViewModel.repository.setOnboardingDone(true) }
                     }
@@ -171,6 +184,12 @@ fun PalettezApp(
                     isReplay = true,
                     currentTheme = settings.theme,
                     onThemeSelected = { settingsViewModel.setTheme(it) },
+                    settings = settings,
+                    onPosterAnalysisChanged = { settingsViewModel.setPosterAnalysisEnabled(it) },
+                    onDailySpotlightsChanged = { settingsViewModel.setDailySpotlightsEnabled(it) },
+                    onFontPairingChanged = { settingsViewModel.setFontPairingEnabled(it) },
+                    onToggleFontSource = { settingsViewModel.toggleFontSource(it) },
+                    onEnableAllFeatures = enableAllOnboardingFeatures,
                     onComplete = {
                         showReplayIntro = false
                         showSettings = true
@@ -224,6 +243,7 @@ fun PalettezApp(
                         PalettezTab.Palette -> PaletteScreen(
                             paletteViewModel,
                             copyFormat = settings.copyFormat,
+                            dailySpotlightsEnabled = settings.dailySpotlightsEnabled,
                             onOpenSettings = { showSettings = true },
                             onSubscreenChanged = { isSubscreenActive = it }
                         )
@@ -231,10 +251,13 @@ fun PalettezApp(
                             gridViewModel,
                             paletteColors = paletteViewModel.swatches.map { it.argb },
                             rememberGrid = settings.rememberGrid,
+                            posterAnalysisEnabled = settings.posterAnalysisEnabled,
                             onSubscreenChanged = { isSubscreenActive = it }
                         )
                         PalettezTab.Fonts -> FontsScreen(
                             fontsViewModel,
+                            dailySpotlightsEnabled = settings.dailySpotlightsEnabled,
+                            pairingStudioEnabled = settings.fontPairingEnabled,
                             onSubscreenChanged = { isSubscreenActive = it }
                         )
                     }

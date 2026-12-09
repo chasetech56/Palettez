@@ -53,6 +53,38 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { repository.setNewWindowDays(days) }
     }
 
+    /**
+     * Toggles [source] in [AppSettings.enabledFontSources].
+     * Returns `false` if [source] is the last active source and cannot be disabled.
+     */
+    fun toggleFontSource(source: app.palettez.fonts.FontSource): Boolean {
+        val current = settings.value.enabledFontSources
+        val next = if (source in current) {
+            if (current.size <= 1) return false
+            current - source
+        } else {
+            current + source
+        }
+        viewModelScope.launch { repository.setEnabledFontSources(next) }
+        return true
+    }
+
+    fun enableAllFontSources() {
+        viewModelScope.launch { repository.setEnabledFontSources(DEFAULT_FONT_SOURCES) }
+    }
+
+    fun setPosterAnalysisEnabled(enabled: Boolean) {
+        viewModelScope.launch { repository.setPosterAnalysisEnabled(enabled) }
+    }
+
+    fun setDailySpotlightsEnabled(enabled: Boolean) {
+        viewModelScope.launch { repository.setDailySpotlightsEnabled(enabled) }
+    }
+
+    fun setFontPairingEnabled(enabled: Boolean) {
+        viewModelScope.launch { repository.setFontPairingEnabled(enabled) }
+    }
+
     fun clearCache() {
         repository.clearFontCache()
         cacheText = "No fonts saved"

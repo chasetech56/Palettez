@@ -65,6 +65,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import app.palettez.fonts.FontSource
 import app.palettez.ui.components.IconCircleButton
 import app.palettez.ui.components.PrimaryButton
 import app.palettez.ui.theme.PalettezTheme
@@ -488,7 +489,65 @@ fun SettingsScreen(
             }
         }
 
-        // 3.5 BACKUP & RESTORE
+        // 3.5 BETA FEATURES & FONT SOURCES
+        Text(
+            text = "BETA FEATURES",
+            style = typography.section,
+            color = colors.ink,
+            modifier = Modifier.padding(top = 4.dp)
+        )
+        BetaFeatureTogglesCard(
+            settings = settings,
+            onPosterAnalysisChange = { vm.setPosterAnalysisEnabled(it) },
+            onDailySpotlightsChange = { vm.setDailySpotlightsEnabled(it) },
+            onFontPairingChange = { vm.setFontPairingEnabled(it) },
+        )
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 4.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "FONT SOURCES",
+                style = typography.section,
+                color = colors.ink,
+            )
+            val enabledCount = settings.enabledFontSources.size
+            if (enabledCount < SELECTABLE_FONT_SOURCES.size) {
+                Text(
+                    text = "Enable all",
+                    style = typography.label.copy(fontWeight = FontWeight.Bold, fontSize = 13.sp),
+                    color = colors.ink,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable {
+                            vm.enableAllFontSources()
+                            message("All font sources enabled")
+                        }
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                )
+            } else {
+                Text(
+                    text = "$enabledCount of ${SELECTABLE_FONT_SOURCES.size} active",
+                    style = typography.caption.copy(fontSize = 12.sp),
+                    color = colors.inkMuted,
+                    modifier = Modifier.padding(end = 4.dp)
+                )
+            }
+        }
+        FontSourceTogglesCard(
+            enabledSources = settings.enabledFontSources,
+            onToggleSource = { source ->
+                if (!vm.toggleFontSource(source)) {
+                    message("Keep at least one font source enabled")
+                }
+            },
+        )
+
+        // 3.6 BACKUP & RESTORE
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(
                 text = "BACKUP & RESTORE",
@@ -778,6 +837,115 @@ fun SettingsScreen(
 
     if (showLicensesDialog) {
         OpenSourceLicensesDialog(onDismiss = { showLicensesDialog = false })
+    }
+}
+
+@Composable
+fun FeatureToggleRow(
+    title: String,
+    description: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = PalettezTheme.colors
+    val typography = PalettezTheme.typography
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = typography.body.copy(fontWeight = FontWeight.SemiBold, fontSize = 16.sp),
+                color = colors.ink,
+            )
+            Text(
+                text = description,
+                style = typography.caption.copy(fontSize = 13.sp, lineHeight = 18.sp),
+                color = colors.inkMuted,
+            )
+        }
+        PalettezSwitch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+        )
+    }
+}
+
+@Composable
+fun BetaFeatureTogglesCard(
+    settings: AppSettings,
+    onPosterAnalysisChange: (Boolean) -> Unit,
+    onDailySpotlightsChange: (Boolean) -> Unit,
+    onFontPairingChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = PalettezTheme.colors
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(24.dp))
+            .background(colors.surface)
+            .padding(horizontal = 16.dp, vertical = 6.dp)
+    ) {
+        Column {
+            BETA_FEATURE_DESCRIPTORS.forEachIndexed { index, descriptor ->
+                val checked = when (descriptor.id) {
+                    "poster_analysis" -> settings.posterAnalysisEnabled
+                    "daily_spotlights" -> settings.dailySpotlightsEnabled
+                    else -> settings.fontPairingEnabled
+                }
+                val onChange: (Boolean) -> Unit = when (descriptor.id) {
+                    "poster_analysis" -> onPosterAnalysisChange
+                    "daily_spotlights" -> onDailySpotlightsChange
+                    else -> onFontPairingChange
+                }
+                FeatureToggleRow(
+                    title = descriptor.title,
+                    description = descriptor.description,
+                    checked = checked,
+                    onCheckedChange = onChange,
+                )
+                if (index < BETA_FEATURE_DESCRIPTORS.lastIndex) {
+                    HorizontalDivider(color = colors.line.copy(alpha = 0.5f))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun FontSourceTogglesCard(
+    enabledSources: Set<FontSource>,
+    onToggleSource: (FontSource) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = PalettezTheme.colors
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(24.dp))
+            .background(colors.surface)
+            .padding(horizontal = 16.dp, vertical = 6.dp)
+    ) {
+        Column {
+            SELECTABLE_FONT_SOURCES.forEachIndexed { index, source ->
+                FeatureToggleRow(
+                    title = source.label,
+                    description = source.description(),
+                    checked = source in enabledSources,
+                    onCheckedChange = { onToggleSource(source) },
+                )
+                if (index < SELECTABLE_FONT_SOURCES.lastIndex) {
+                    HorizontalDivider(color = colors.line.copy(alpha = 0.5f))
+                }
+            }
+        }
     }
 }
 

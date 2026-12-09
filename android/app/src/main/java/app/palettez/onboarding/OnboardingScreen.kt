@@ -1,5 +1,6 @@
 package app.palettez.onboarding
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -31,6 +32,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -47,7 +49,13 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.palettez.fonts.FontSource
+import app.palettez.settings.AppSettings
 import app.palettez.settings.AppTheme
+import app.palettez.settings.BetaFeatureTogglesCard
+import app.palettez.settings.DEFAULT_FONT_SOURCES
+import app.palettez.settings.FontSourceTogglesCard
+import app.palettez.settings.SELECTABLE_FONT_SOURCES
 import app.palettez.ui.components.IconCircleButton
 import app.palettez.ui.theme.PalettezTheme
 
@@ -58,10 +66,20 @@ fun OnboardingScreen(
     onComplete: () -> Unit,
     modifier: Modifier = Modifier,
     isReplay: Boolean = false,
+    settings: AppSettings = AppSettings(),
+    onPosterAnalysisChanged: (Boolean) -> Unit = {},
+    onDailySpotlightsChanged: (Boolean) -> Unit = {},
+    onFontPairingChanged: (Boolean) -> Unit = {},
+    onToggleFontSource: (FontSource) -> Boolean = { true },
+    onEnableAllFeatures: () -> Unit = {},
 ) {
     var step by remember { mutableIntStateOf(1) }
     val colors = PalettezTheme.colors
     val typography = PalettezTheme.typography
+
+    BackHandler(enabled = step > 1) {
+        step -= 1
+    }
 
     Box(
         modifier = modifier
@@ -81,7 +99,17 @@ fun OnboardingScreen(
                 currentTheme = currentTheme,
                 onThemeSelected = onThemeSelected,
                 onBack = { step = 2 },
-                onFinish = onComplete
+                onNext = { step = 4 }
+            )
+            4 -> OnboardingSlide4(
+                settings = settings,
+                onPosterAnalysisChanged = onPosterAnalysisChanged,
+                onDailySpotlightsChanged = onDailySpotlightsChanged,
+                onFontPairingChanged = onFontPairingChanged,
+                onToggleFontSource = onToggleFontSource,
+                onEnableAllFeatures = onEnableAllFeatures,
+                onBack = { step = 3 },
+                onFinish = onComplete,
             )
         }
     }
@@ -271,7 +299,7 @@ private fun OnboardingSlide1(
             )
 
             // Step dots
-            StepIndicator(currentStep = 1, totalSteps = 3)
+            StepIndicator(currentStep = 1, totalSteps = 4)
 
             Spacer(Modifier.height(4.dp))
 
@@ -483,7 +511,7 @@ private fun OnboardingSlide2(
                 }
             }
 
-            StepIndicator(currentStep = 2, totalSteps = 3)
+            StepIndicator(currentStep = 2, totalSteps = 4)
 
             // Nav buttons
             Row(
@@ -545,7 +573,7 @@ private fun OnboardingSlide3(
     currentTheme: AppTheme,
     onThemeSelected: (AppTheme) -> Unit,
     onBack: () -> Unit,
-    onFinish: () -> Unit,
+    onNext: () -> Unit,
 ) {
     val colors = PalettezTheme.colors
     val typography = PalettezTheme.typography
@@ -780,7 +808,7 @@ private fun OnboardingSlide3(
                 }
             }
 
-            StepIndicator(currentStep = 3, totalSteps = 3)
+            StepIndicator(currentStep = 3, totalSteps = 4)
 
             // Nav buttons
             Row(
@@ -808,16 +836,223 @@ private fun OnboardingSlide3(
                         .weight(1f)
                         .height(60.dp)
                         .clip(RoundedCornerShape(30.dp))
-                        .background(Color(0xFFA7D86E))
-                        .clickable { onFinish() },
+                        .background(colors.ink)
+                        .clickable { onNext() },
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = "START DESIGNING",
-                        style = typography.buttonLabel.copy(fontSize = 22.sp),
-                        color = Color(0xFF151515)
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = "NEXT",
+                            style = typography.buttonLabel.copy(fontSize = 22.sp),
+                            color = colors.onInk
+                        )
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                            contentDescription = null,
+                            tint = colors.onInk,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
                 }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Slide 4: Customize Beta Features & Font Sources
+// ---------------------------------------------------------------------------
+@Composable
+private fun OnboardingSlide4(
+    settings: AppSettings,
+    onPosterAnalysisChanged: (Boolean) -> Unit,
+    onDailySpotlightsChanged: (Boolean) -> Unit,
+    onFontPairingChanged: (Boolean) -> Unit,
+    onToggleFontSource: (FontSource) -> Boolean,
+    onEnableAllFeatures: () -> Unit,
+    onBack: () -> Unit,
+    onFinish: () -> Unit,
+) {
+    val colors = PalettezTheme.colors
+    val typography = PalettezTheme.typography
+    var sourceGuardHint by remember { mutableStateOf<String?>(null) }
+
+    val allEnabled = settings.posterAnalysisEnabled &&
+        settings.dailySpotlightsEnabled &&
+        settings.fontPairingEnabled &&
+        settings.enabledFontSources.size == SELECTABLE_FONT_SOURCES.size
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .statusBarsPadding()
+            .padding(horizontal = 24.dp, vertical = 16.dp)
+    ) {
+        // Top header row
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(colors.lime)
+                    .padding(horizontal = 12.dp, vertical = 6.dp)
+            ) {
+                Text(
+                    text = "BETA TOOLKIT",
+                    style = typography.caption.copy(
+                        color = Color(0xFF151515),
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 11.sp,
+                        letterSpacing = 0.6.sp
+                    )
+                )
+            }
+
+            Box(
+                modifier = Modifier
+                    .height(40.dp)
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(colors.surface)
+                    .clickable {
+                        if (allEnabled) {
+                            onFinish()
+                        } else {
+                            sourceGuardHint = null
+                            onEnableAllFeatures()
+                        }
+                    }
+                    .padding(horizontal = 16.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = if (allEnabled) "Skip" else "Enable all",
+                    style = typography.body.copy(fontWeight = FontWeight.SemiBold, fontSize = 14.sp),
+                    color = colors.ink
+                )
+            }
+        }
+
+        Spacer(Modifier.height(14.dp))
+
+        Text(
+            text = "CHOOSE YOUR\nFEATURES",
+            style = typography.display.copy(fontSize = 44.sp, lineHeight = 46.sp),
+            color = colors.ink
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = "Select the tools and font sources you want in Palettez. You can change any option anytime in Settings.",
+            style = typography.body.copy(fontSize = 14.sp, lineHeight = 20.sp),
+            color = colors.inkMuted
+        )
+
+        Spacer(Modifier.height(14.dp))
+
+        // Scrollable features + font sources list
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = "FEATURES",
+                style = typography.section.copy(fontSize = 16.sp),
+                color = colors.ink,
+                modifier = Modifier.padding(start = 4.dp)
+            )
+            BetaFeatureTogglesCard(
+                settings = settings,
+                onPosterAnalysisChange = onPosterAnalysisChanged,
+                onDailySpotlightsChange = onDailySpotlightsChanged,
+                onFontPairingChange = onFontPairingChanged,
+            )
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp, start = 4.dp, end = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "FONT SOURCES",
+                    style = typography.section.copy(fontSize = 16.sp),
+                    color = colors.ink,
+                )
+                Text(
+                    text = "${settings.enabledFontSources.size} of ${SELECTABLE_FONT_SOURCES.size} active",
+                    style = typography.caption.copy(fontSize = 12.sp),
+                    color = colors.inkMuted,
+                )
+            }
+            FontSourceTogglesCard(
+                enabledSources = settings.enabledFontSources,
+                onToggleSource = { source ->
+                    if (!onToggleFontSource(source)) {
+                        sourceGuardHint = "At least one font source must stay active."
+                    } else {
+                        sourceGuardHint = null
+                    }
+                },
+            )
+            if (sourceGuardHint != null) {
+                Text(
+                    text = sourceGuardHint ?: "",
+                    style = typography.caption.copy(color = Color(0xFFE4572E), fontWeight = FontWeight.SemiBold),
+                    modifier = Modifier.padding(horizontal = 6.dp)
+                )
+            }
+            Spacer(Modifier.height(4.dp))
+        }
+
+        Spacer(Modifier.height(10.dp))
+
+        StepIndicator(currentStep = 4, totalSteps = 4)
+
+        Spacer(Modifier.height(8.dp))
+
+        // Nav buttons
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(60.dp)
+                    .clip(CircleShape)
+                    .background(colors.surface)
+                    .clickable { onBack() },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "Back",
+                    tint = colors.ink,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(60.dp)
+                    .clip(RoundedCornerShape(30.dp))
+                    .background(Color(0xFFA7D86E))
+                    .clickable { onFinish() },
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "START DESIGNING",
+                    style = typography.buttonLabel.copy(fontSize = 22.sp),
+                    color = Color(0xFF151515)
+                )
             }
         }
     }

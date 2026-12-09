@@ -52,6 +52,12 @@ object LocalBackupManager {
                 put("refreshFonts", settings.refreshFonts)
                 put("newWindowDays", settings.newWindowDays)
                 put("onboardingDone", settings.onboardingDone)
+                put("posterAnalysisEnabled", settings.posterAnalysisEnabled)
+                put("dailySpotlightsEnabled", settings.dailySpotlightsEnabled)
+                put("fontPairingEnabled", settings.fontPairingEnabled)
+                put("enabledFontSources", JSONArray().apply {
+                    settings.enabledFontSources.forEach { put(it.name) }
+                })
             })
 
             if (!gridSpecJson.isNullOrBlank()) {
@@ -100,6 +106,13 @@ object LocalBackupManager {
                     refreshFonts = sObj.optBoolean("refreshFonts", true),
                     newWindowDays = sObj.optInt("newWindowDays", 60),
                     onboardingDone = sObj.optBoolean("onboardingDone", true),
+                    enabledFontSources = sObj.optJSONArray("enabledFontSources")?.let { arr ->
+                        val names = List(arr.length()) { idx -> arr.optString(idx, "") }
+                        SettingsRepository.decodeFontSources(names)
+                    } ?: DEFAULT_FONT_SOURCES,
+                    posterAnalysisEnabled = sObj.optBoolean("posterAnalysisEnabled", true),
+                    dailySpotlightsEnabled = sObj.optBoolean("dailySpotlightsEnabled", true),
+                    fontPairingEnabled = sObj.optBoolean("fontPairingEnabled", true),
                 )
             } else {
                 AppSettings(onboardingDone = true)
@@ -175,6 +188,10 @@ object LocalBackupManager {
         settingsRepo.setRememberGrid(payload.settings.rememberGrid)
         settingsRepo.setRefreshFonts(payload.settings.refreshFonts)
         settingsRepo.setNewWindowDays(payload.settings.newWindowDays)
+        settingsRepo.setEnabledFontSources(payload.settings.enabledFontSources)
+        settingsRepo.setPosterAnalysisEnabled(payload.settings.posterAnalysisEnabled)
+        settingsRepo.setDailySpotlightsEnabled(payload.settings.dailySpotlightsEnabled)
+        settingsRepo.setFontPairingEnabled(payload.settings.fontPairingEnabled)
         settingsRepo.setOnboardingDone(true)
 
         // 2. Restore grid spec if present

@@ -93,6 +93,7 @@ fun FontDetailScreen(
     cardBgColor: Color = Color(0xFFA7D86E),
     cardTextColor: Color = Color(0xFF151515),
     previewText: String = "The quick brown fox jumps over the lazy dog",
+    pairingStudioEnabled: Boolean = true,
     onSelectFont: ((FontInfo) -> Unit)? = null,
     onDelete: ((FontInfo) -> Unit)? = null,
     onBack: () -> Unit,
@@ -104,6 +105,9 @@ fun FontDetailScreen(
     val typography = PalettezTheme.typography
 
     var selectedTab by remember { mutableIntStateOf(0) } // 0 = Specimen, 1 = Pairings & Studio
+    LaunchedEffect(pairingStudioEnabled) {
+        if (!pairingStudioEnabled) selectedTab = 0
+    }
     var customPreview by remember { mutableStateOf(previewText) }
     var previewSize by remember { mutableFloatStateOf(28f) }
 
@@ -436,13 +440,15 @@ fun FontDetailScreen(
                 }
 
                 // Mode switch: Specimen vs Pairings & Studio (FP-2, FP-3)
-                ModeSwitch(
-                    options = listOf("Specimen", "Pairings & Studio"),
-                    selectedIndex = selectedTab,
-                    onSelect = { selectedTab = it }
-                )
+                if (pairingStudioEnabled) {
+                    ModeSwitch(
+                        options = listOf("Specimen", "Pairings & Studio"),
+                        selectedIndex = selectedTab,
+                        onSelect = { selectedTab = it }
+                    )
+                }
 
-                if (selectedTab == 0) {
+                if (selectedTab == 0 || !pairingStudioEnabled) {
                     // TAB 0: SPECIMEN VIEW
                     // Action pills: Copy <link>, Copy CSS, Copy name
                     Row(

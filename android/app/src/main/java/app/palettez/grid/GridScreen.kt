@@ -102,6 +102,7 @@ fun GridScreen(
     vm: GridViewModel,
     paletteColors: List<Int>,
     rememberGrid: Boolean = true,
+    posterAnalysisEnabled: Boolean = true,
     onSubscreenChanged: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -136,6 +137,11 @@ fun GridScreen(
 
     // On-device Poster / Grid Analysis (GA-1 .. GA-7)
     var analysisBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(posterAnalysisEnabled) {
+        if (!posterAnalysisEnabled && analysisBitmap != null) {
+            analysisBitmap = null
+        }
+    }
     val analyzePickerLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
             scope.launch {
@@ -199,7 +205,7 @@ fun GridScreen(
                     editingSeed = Random.nextInt(1, 100000)
                     isEditingLayout = true
                 },
-                onAnalyzePoster = { analyzePickerLauncher.launch("image/*") },
+                onAnalyzePoster = if (posterAnalysisEnabled) { { analyzePickerLauncher.launch("image/*") } } else null,
                 customPaletteHexes = paletteHexes,
                 modifier = modifier
             )
@@ -338,11 +344,13 @@ fun GridScreen(
             subtitle = "Layout grids",
             title = "GRID",
             actions = {
-                IconCircleButton(
-                    icon = Icons.Outlined.DocumentScanner,
-                    contentDescription = "Analyze poster layout",
-                    onClick = { analyzePickerLauncher.launch("image/*") }
-                )
+                if (posterAnalysisEnabled) {
+                    IconCircleButton(
+                        icon = Icons.Outlined.DocumentScanner,
+                        contentDescription = "Analyze poster layout",
+                        onClick = { analyzePickerLauncher.launch("image/*") }
+                    )
+                }
                 IconCircleButton(
                     icon = Icons.Outlined.Code,
                     contentDescription = "Copy CSS grid",

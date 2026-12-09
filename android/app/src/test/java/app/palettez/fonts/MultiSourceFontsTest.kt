@@ -210,4 +210,21 @@ class MultiSourceFontsTest {
         val url = list.first().resolveStyleUrl()
         assertEquals("https://cdn.fontshare.com/wf/VARONLY/File.ttf", url)
     }
+
+    @Test
+    fun fontsViewModel_respectsEnabledFontSourcesFilter() {
+        val app = context.applicationContext as android.app.Application
+        val vm = FontsViewModel(app)
+        vm.sourceFilter = FontSource.Google
+        vm.applySettings(
+            refreshOnOpen = false,
+            windowDays = 60,
+            allowedSources = setOf(FontSource.Indie),
+        )
+        assertEquals(FontSource.All, vm.sourceFilter)
+        assertEquals(setOf(FontSource.Indie), vm.enabledSources)
+        val visible = vm.visible()
+        assertTrue(visible.isNotEmpty())
+        assertTrue(visible.all { it.source == FontSource.Indie })
+    }
 }

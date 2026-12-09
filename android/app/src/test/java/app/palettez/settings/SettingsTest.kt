@@ -1,5 +1,6 @@
 package app.palettez.settings
 
+import app.palettez.fonts.FontSource
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -20,12 +21,12 @@ class SettingsTest {
     /** Requirement ON-2: Skip on screen 1, Back on 2-3, step dots show 1 of 3, 2 of 3, 3 of 3. */
     @Test
     fun ON2_stepDotsAndSkip() {
-        val totalSteps = 3
-        assertEquals(3, totalSteps)
+        val totalSteps = 4
+        assertEquals(4, totalSteps)
         for (step in 1..totalSteps) {
             val semantics = "Step $step of $totalSteps"
             assertTrue(semantics.startsWith("Step "))
-            assertTrue(semantics.endsWith("of 3"))
+            assertTrue(semantics.endsWith("of 4"))
         }
     }
 
@@ -117,5 +118,37 @@ class SettingsTest {
     fun SE7_aboutAndVersion() {
         val version = "1.0"
         assertEquals("1.0", version)
+    }
+
+    @Test
+    fun SE_betaFeatureDefaultsAllEnabled() {
+        val defaults = AppSettings()
+        assertTrue(defaults.posterAnalysisEnabled)
+        assertTrue(defaults.dailySpotlightsEnabled)
+        assertTrue(defaults.fontPairingEnabled)
+        assertEquals(DEFAULT_FONT_SOURCES, defaults.enabledFontSources)
+        assertEquals(5, defaults.enabledFontSources.size)
+    }
+
+    @Test
+    fun SE_fontSourceDecodingAndNormalization() {
+        assertEquals(DEFAULT_FONT_SOURCES, SettingsRepository.decodeFontSources(null))
+        assertEquals(DEFAULT_FONT_SOURCES, SettingsRepository.decodeFontSources(emptyList()))
+        assertEquals(
+            setOf(FontSource.Fontshare, FontSource.Indie),
+            SettingsRepository.decodeFontSources(listOf("Fontshare", "UnknownSource", "Indie"))
+        )
+        assertEquals(
+            setOf(FontSource.Google),
+            SettingsRepository.normalizeFontSources(setOf(FontSource.All))
+        )
+    }
+
+    @Test
+    fun SE_betaDescriptorsAndSourcesHaveDescriptions() {
+        assertEquals(3, BETA_FEATURE_DESCRIPTORS.size)
+        assertTrue(BETA_FEATURE_DESCRIPTORS.all { it.title.isNotBlank() && it.description.isNotBlank() })
+        assertEquals(5, SELECTABLE_FONT_SOURCES.size)
+        assertTrue(SELECTABLE_FONT_SOURCES.all { it.label.isNotBlank() && it.description().isNotBlank() })
     }
 }

@@ -101,6 +101,8 @@ val CATEGORY_ITEMS = listOf(
 @Composable
 fun FontsScreen(
     vm: FontsViewModel,
+    dailySpotlightsEnabled: Boolean = true,
+    pairingStudioEnabled: Boolean = true,
     onSubscreenChanged: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -135,6 +137,12 @@ fun FontsScreen(
         }
     }
 
+    LaunchedEffect(dailySpotlightsEnabled) {
+        if (!dailySpotlightsEnabled && showFontOfTheDay) {
+            showFontOfTheDay = false
+        }
+    }
+
     LaunchedEffect(selectedFont, showFontOfTheDay) {
         onSubscreenChanged(selectedFont != null || showFontOfTheDay)
     }
@@ -147,10 +155,11 @@ fun FontsScreen(
         FontDetailScreen(
             font = activeSelectedFont,
             loader = vm.loader,
-            allFonts = vm.fonts,
+            allFonts = vm.enabledFonts,
             cardBgColor = cardBg,
             cardTextColor = cardText,
             previewText = vm.previewText,
+            pairingStudioEnabled = pairingStudioEnabled,
             onSelectFont = { selectedFont = it },
             onDelete = { fontToDelete ->
                 vm.deleteImportedFont(fontToDelete.family) {
@@ -167,7 +176,7 @@ fun FontsScreen(
     if (showFontOfTheDay) {
         FontOfTheDayScreen(
             initialEntry = fontOfTheDay,
-            allFonts = vm.fonts,
+            allFonts = vm.enabledFonts,
             loader = vm.loader,
             onInspectFont = { selectedFont = it },
             onBack = { showFontOfTheDay = false },
@@ -176,7 +185,17 @@ fun FontsScreen(
         return
     }
 
-    val visibleFonts = remember(vm.googleFonts, vm.fontshareFonts, vm.fontsourceFonts, vm.importedFonts, vm.query, vm.category, vm.sourceFilter, vm.sort) {
+    val visibleFonts = remember(
+        vm.googleFonts,
+        vm.fontshareFonts,
+        vm.fontsourceFonts,
+        vm.importedFonts,
+        vm.enabledSources,
+        vm.query,
+        vm.category,
+        vm.sourceFilter,
+        vm.sort
+    ) {
         vm.visible()
     }
 
@@ -189,29 +208,39 @@ fun FontsScreen(
     ) {
         // 1. Header with Import & Refresh buttons
         item {
+            val subtitleSources = buildList {
+                if (FontSource.Google in vm.enabledSources) add("Google Fonts")
+                if (FontSource.Fontshare in vm.enabledSources) add("Fontshare")
+                if (FontSource.Fontsource in vm.enabledSources) add("Fontsource")
+                if (FontSource.Indie in vm.enabledSources) add("Indie")
+                if (FontSource.Imported in vm.enabledSources) add("Local")
+            }.joinToString(", ").ifEmpty { "Typography" }
+
             ScreenHeader(
-                subtitle = "Google Fonts, Fontshare, Fontsource & Indie · Local-First",
+                subtitle = "$subtitleSources · Local-First",
                 title = "FONTS",
                 actions = {
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        IconCircleButton(
-                            icon = Icons.Outlined.Add,
-                            contentDescription = "Import .ttf or .otf font",
-                            onClick = {
-                                fontPickerLauncher.launch(
-                                    arrayOf(
-                                        "font/*",
-                                        "application/x-font-ttf",
-                                        "application/x-font-opentype",
-                                        "application/octet-stream",
-                                        "*/*"
+                        if (FontSource.Imported in vm.enabledSources) {
+                            IconCircleButton(
+                                icon = Icons.Outlined.Add,
+                                contentDescription = "Import .ttf or .otf font",
+                                onClick = {
+                                    fontPickerLauncher.launch(
+                                        arrayOf(
+                                            "font/*",
+                                            "application/x-font-ttf",
+                                            "application/x-font-opentype",
+                                            "application/octet-stream",
+                                            "*/*"
+                                        )
                                     )
-                                )
-                            }
-                        )
+                                }
+                            )
+                        }
                         IconCircleButton(
                             icon = Icons.Outlined.Refresh,
                             contentDescription = "Refresh font list",
@@ -284,53 +313,65 @@ fun FontsScreen(
             }
         }
 
-        // 2.5 Source Selector Row: [All] [Google] [Fontshare] [Fontsource] [Indie] [Imported]
-        item {
-            val sourceOptions = listOf(
-                FontSource.All to "All (${vm.fonts.size})",
-                FontSource.Google to if (vm.googleFonts.isNotEmpty()) "Google (${vm.googleFonts.size})" else "Google Fonts",
-                FontSource.Fontshare to if (vm.fontshareFonts.isNotEmpty()) "Fontshare (${vm.fontshareFonts.size})" else "Fontshare",
-                FontSource.Fontsource to if (vm.fontsourceFonts.isNotEmpty()) "Fontsource (${vm.fontsourceFonts.size})" else "Fontsource",
-                FontSource.Indie to "Indie (${vm.indieFonts.size})",
-                FontSource.Imported to "Imported (${vm.importedFonts.size})",
-            )
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                sourceOptions.forEach { (src, label) ->
-                    val isSelected = vm.sourceFilter == src
-                    Box(
-                        modifier = Modifier
-                            .height(40.dp)
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(if (isSelected) colors.ink else colors.surface)
-                            .clickable { vm.sourceFilter = src }
-                            .padding(horizontal = 14.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = label,
-                            style = typography.caption.copy(
-                                color = if (isSelected) colors.ground else colors.ink,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                fontSize = 13.sp
+        // 2.5 Source Selector Row: only active font sources enabled in Settings/Onboarding
+        if (vm.enabledSources.size > 1) {
+            item {
+                val sourceOptions = buildList {
+                    add(FontSource.All to "All (${vm.enabledFonts.size})")
+                    if (FontSource.Google in vm.enabledSources) {
+                        add(FontSource.Google to if (vm.googleFonts.isNotEmpty()) "Google (${vm.googleFonts.size})" else "Google Fonts")
+                    }
+                    if (FontSource.Fontshare in vm.enabledSources) {
+                        add(FontSource.Fontshare to if (vm.fontshareFonts.isNotEmpty()) "Fontshare (${vm.fontshareFonts.size})" else "Fontshare")
+                    }
+                    if (FontSource.Fontsource in vm.enabledSources) {
+                        add(FontSource.Fontsource to if (vm.fontsourceFonts.isNotEmpty()) "Fontsource (${vm.fontsourceFonts.size})" else "Fontsource")
+                    }
+                    if (FontSource.Indie in vm.enabledSources) {
+                        add(FontSource.Indie to "Indie (${vm.indieFonts.size})")
+                    }
+                    if (FontSource.Imported in vm.enabledSources) {
+                        add(FontSource.Imported to "Imported (${vm.importedFonts.size})")
+                    }
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    sourceOptions.forEach { (src, label) ->
+                        val isSelected = vm.sourceFilter == src
+                        Box(
+                            modifier = Modifier
+                                .height(40.dp)
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(if (isSelected) colors.ink else colors.surface)
+                                .clickable { vm.sourceFilter = src }
+                                .padding(horizontal = 14.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = label,
+                                style = typography.caption.copy(
+                                    color = if (isSelected) colors.ground else colors.ink,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                    fontSize = 13.sp
+                                )
                             )
-                        )
+                        }
                     }
                 }
             }
         }
 
-        // 2.8 Font of the Day Editorial Spotlight (hidden while actively filtering by search query)
-        if (vm.query.isBlank()) {
+        // 2.8 Font of the Day Editorial Spotlight (hidden while actively filtering or disabled)
+        if (dailySpotlightsEnabled && vm.query.isBlank()) {
             item {
                 FontOfTheDayBanner(
                     entry = fontOfTheDay,
-                    allFonts = vm.fonts,
+                    allFonts = vm.enabledFonts,
                     loader = vm.loader,
                     onOpenSpotlight = { showFontOfTheDay = true }
                 )

@@ -1,5 +1,6 @@
 package app.palettez.settings
 
+import app.palettez.fonts.FontSource
 import app.palettez.palette.RecentPalette
 import app.palettez.palette.Swatch
 import org.junit.Assert.assertEquals
@@ -61,5 +62,29 @@ class LocalBackupTest {
     fun parseBackup_rejectsInvalidFormat() {
         assertNull(LocalBackupManager.parseBackup("""{"format":"other","schemaVersion":1}"""))
         assertNull(LocalBackupManager.parseBackup("""not json"""))
+    }
+
+    @Test
+    fun backupRoundTrip_preservesBetaFeaturesAndFontSources() {
+        val settings = AppSettings(
+            theme = AppTheme.Light,
+            enabledFontSources = setOf(FontSource.Google, FontSource.Indie),
+            posterAnalysisEnabled = false,
+            dailySpotlightsEnabled = false,
+            fontPairingEnabled = true,
+            onboardingDone = true,
+        )
+        val exported = LocalBackupManager.serializeBackup(
+            settings = settings,
+            recentPalettes = emptyList(),
+            gridSpecJson = null,
+            appVersion = "2.0.4-beta",
+        )
+        val parsed = LocalBackupManager.parseBackup(exported)
+        assertNotNull(parsed)
+        assertEquals(setOf(FontSource.Google, FontSource.Indie), parsed!!.settings.enabledFontSources)
+        assertEquals(false, parsed.settings.posterAnalysisEnabled)
+        assertEquals(false, parsed.settings.dailySpotlightsEnabled)
+        assertEquals(true, parsed.settings.fontPairingEnabled)
     }
 }

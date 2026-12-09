@@ -76,6 +76,7 @@ import kotlinx.coroutines.withContext
 fun PaletteScreen(
     vm: PaletteViewModel,
     copyFormat: CopyFormat = CopyFormat.HEX,
+    dailySpotlightsEnabled: Boolean = true,
     onOpenSettings: () -> Unit = {},
     onSubscreenChanged: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
@@ -91,6 +92,12 @@ fun PaletteScreen(
     var showPaletteOfTheDay by remember { mutableStateOf(false) }
     val paletteOfTheDay = remember { app.palettez.color.PaletteOfTheDayCatalog.forDate() }
     var showPresentationDialog by remember { mutableStateOf(false) }
+
+    LaunchedEffect(dailySpotlightsEnabled) {
+        if (!dailySpotlightsEnabled && showPaletteOfTheDay) {
+            showPaletteOfTheDay = false
+        }
+    }
 
     BackHandler(enabled = selectedPreset != null || showPaletteOfTheDay) {
         if (selectedPreset != null) {
@@ -364,7 +371,7 @@ fun PaletteScreen(
                     decrementEnabled = vm.count > 2,
                     enabled = !vm.busy,
                 )
-            } else if (vm.swatches.isEmpty()) {
+            } else if (dailySpotlightsEnabled && vm.swatches.isEmpty()) {
                 // Daily Color Palette Spotlight when no photo is loaded yet
                 PaletteOfTheDayBanner(
                     entry = paletteOfTheDay,
@@ -526,7 +533,7 @@ fun PaletteScreen(
                 onSelectPalette = { selectedPreset = it },
                 onFromPhotoClick = { modeIndex = 0 },
                 dailyEntry = paletteOfTheDay,
-                onOpenDailyPalette = { showPaletteOfTheDay = true },
+                onOpenDailyPalette = if (dailySpotlightsEnabled) { { showPaletteOfTheDay = true } } else null,
             )
         }
     }
